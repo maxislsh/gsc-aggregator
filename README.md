@@ -10,6 +10,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Languages**: English, Ukrainian and Russian (`js/i18n.js`). Light, dark or system theme.
 - **Insights on each site**: queries almost in the top 3, queries with unusually low CTR, keyword cannibalization and pages losing clicks week after week.
 - **Page groups**: group pages by your own URL rules (or by first folder automatically) and see clicks, share and change per section; one click shows a section on all charts.
+- **Unusual days**: days whose clicks or impressions differ sharply from the same weekday in the 4 weeks before are marked on charts and listed on the dashboard; click one to see which queries, pages and countries changed.
 - **New and lost queries** between the two compared periods.
 - **Tracked queries**: star any query to follow its position day by day on one page.
 - **World map** of clicks, impressions or click change on the Countries tab.

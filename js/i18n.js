@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211236';
+import { setLocale } from './util.js?v=202612211255';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -300,6 +300,27 @@ Object.assign(D.uk, {
   'Load top pages': 'Завантажити топ сторінок', 'Choose a property first': 'Спершу виберіть ресурс', 'Stop': 'Зупинити', 'Waiting': 'У черзі', 'Daily quota reached': 'Денний ліміт вичерпано', 'Stopped': 'Зупинено',
   'Google’s daily inspection limit was reached. The rest can be checked tomorrow.': 'Денний ліміт перевірок Google вичерпано. Решту можна перевірити завтра.',
   'How many pages': 'Скільки сторінок', 'Unknown': 'Невідомо',
+});
+
+Object.assign(D.ru, {
+  'Unusual days:': 'Необычные дни:', 'Click a day to see what changed.': 'Нажмите на день, чтобы увидеть, что изменилось.', 'Close': 'Закрыть',
+  'Unusual days, last 2 weeks of data': 'Необычные дни за последние 2 недели данных', 'Compared with the same weekday in the 4 weeks before': 'Сравнение с тем же днём недели за 4 недели до этого',
+  'data not final': 'данные не окончательные', 'Google may still be adding data for this day': 'Google ещё может дополнять данные за этот день',
+  'This is one of the last two days. Google may still be adding data for it, so the numbers can still change.': 'Это один из двух последних дней. Google ещё может дополнять данные, так что цифры могут измениться.',
+  'Looking at queries, pages and countries for that day…': 'Смотрю запросы, страницы и страны за этот день…',
+  "Clicks that day compared with the daily average of the 7 days before.": 'Клики в этот день против среднего за день по 7 дням до него.',
+  "Impressions that day compared with the daily average of the 7 days before.": 'Показы в этот день против среднего за день по 7 дням до него.',
+  'That day': 'В этот день', 'Usual': 'Обычно', 'Change': 'Изменение', 'No single row stands out.': 'Ни одна строка заметно не выделяется.', 'Query': 'Запрос', 'Page': 'Страница', 'Country': 'Страна',
+});
+Object.assign(D.uk, {
+  'Unusual days:': 'Незвичайні дні:', 'Click a day to see what changed.': 'Натисніть на день, щоб побачити, що змінилося.', 'Close': 'Закрити',
+  'Unusual days, last 2 weeks of data': 'Незвичайні дні за останні 2 тижні даних', 'Compared with the same weekday in the 4 weeks before': 'Порівняння з тим самим днем тижня за 4 тижні до цього',
+  'data not final': 'дані не остаточні', 'Google may still be adding data for this day': 'Google ще може доповнювати дані за цей день',
+  'This is one of the last two days. Google may still be adding data for it, so the numbers can still change.': 'Це один із двох останніх днів. Google ще може доповнювати дані, тож цифри можуть змінитися.',
+  'Looking at queries, pages and countries for that day…': 'Дивлюся запити, сторінки та країни за цей день…',
+  "Clicks that day compared with the daily average of the 7 days before.": 'Кліки цього дня проти середнього за день за 7 днів до нього.',
+  "Impressions that day compared with the daily average of the 7 days before.": 'Покази цього дня проти середнього за день за 7 днів до нього.',
+  'That day': 'Цього дня', 'Usual': 'Зазвичай', 'Change': 'Зміна', 'No single row stands out.': 'Жоден рядок помітно не виділяється.', 'Query': 'Запит', 'Page': 'Сторінка', 'Country': 'Країна',
 });
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

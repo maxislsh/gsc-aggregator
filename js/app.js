@@ -1,12 +1,12 @@
-import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612211236';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612211236';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211236';
-import { demoProvider, brandOf } from './demo.js?v=202612211236';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211236';
-import { UPDATES } from './updates.js?v=202612211236';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211236';
-import { spark, drawChart } from './chart.js?v=202612211236';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612211236';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612211255';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612211255';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211255';
+import { demoProvider, brandOf } from './demo.js?v=202612211255';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211255';
+import { UPDATES } from './updates.js?v=202612211255';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211255';
+import { spark, drawChart } from './chart.js?v=202612211255';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612211255';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -92,8 +92,9 @@ function span() {
   if (pstart && pstart < E) pstart = E;
   if (pend && (pend < pstart)) pstart = pend = null;
   const has = !!pstart;
-  // One contiguous fetch per site: covers both ranges and the 56 days the alert rule needs.
-  const from = [start, pstart || start, addDays(L, -55)].sort()[0];
+  // One contiguous fetch per site: covers both ranges, the 56 days the alert rule needs,
+  // and four weeks before the range, which unusual-day detection compares against.
+  const from = [start, pstart || start, addDays(L, -55), [addDays(start, -28), E].sort()[1]].sort()[0];
   return { start, end, n, pstart, pend, has, from, to: L, key: [start, end, pstart, pend, fKey()].join('|') };
 }
 // Adds the year only for dates outside the current year.
@@ -311,6 +312,8 @@ function vDash() {
   const tagRows = [...byTag].sort((a, b) => b[1].c - a[1].c);
   const tmax = Math.max(1, ...tagRows.map(([, o]) => o.c));
   const alerts = alertsList().filter(a => list.includes(a.s));
+  const L = latest(), recent = list.flatMap(s => anomaliesOf(s.siteUrl, addDays(L, -13), L).filter(a => a.metric === 'clicks'))
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 8);
 
   after.push(() => cleanups.push(drawChart($('dchart'), {
     dates, prevDates: sp.has ? prevDates : null, events: chartEvents(), notes: S.notes.filter(n => n.site === '*'),
@@ -324,6 +327,10 @@ function vDash() {
   ${tagChips(S.sites)}
   <div class="kpis">${M.map(m => `<div class="kpi" style="--c:${m.color}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(A[m.k])}</span><span>${delta(A[m.k], B[m.k], m.kind)}${vsTxt(m.f, B[m.k])}</span></div>`).join('')}</div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2><div class="row">${noteBtn('*')}${updToggle()}${expMenu('dash')}</div>${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
+  ${recent.length ? `<div class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Unusual days, last 2 weeks of data</h2><span class="muted" style="font-size:13px">Compared with the same weekday in the 4 weeks before</span></div>
+    <div class="bars" style="margin-top:8px">${recent.map(a => `<button class="br anr" data-a="anomGo" data-u="${esc(a.site)}" data-d="${a.date}"><span class="nm">${avatar(a.site)}<span>${esc(siteLabel(a.site))}</span></span>
+      <span class="muted">${esc(a.n > 1 ? anomWhen(a) : longDate(a.date))}${a.fresh ? ' · <span title="Google may still be adding data for this day">data not final</span>' : ''}</span>
+      <span class="val"><span class="d ${a.dir}">${a.dir === 'up' ? '▲' : '▼'} ${Math.abs(a.ch * 100).toFixed(0)}%</span> <span class="muted" style="font-size:13px">${fmt.int(a.act)} / ~${fmt.int(a.exp)}</span></span></button>`).join('')}</div></div>` : ''}
   ${sp.has ? `<div class="two">
     <div class="panel"><h2>Biggest gains</h2><div class="bars">${gains.map(row).join('') || '<p class="muted">No site grew this period.</p>'}</div></div>
     <div class="panel"><h2>Biggest drops</h2><div class="bars">${drops.map(row).join('') || '<p class="muted">No site dropped this period.</p>'}</div></div>
@@ -411,7 +418,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612211236').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612211255').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -606,6 +613,77 @@ function brandHtml(u, rows) {
     <span class="muted">From the query table. Google hides rare queries, so totals are lower than in the chart.</span></div>`;
 }
 
+// ---------- unusual days ----------
+// A day is unusual when it differs from the same weekday in the previous four weeks (median)
+// by at least 35% and by much more than those weeks differ among themselves.
+const median = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+function anomaliesOf(u, a, b) {
+  const m = S.data.get(u);
+  if (!m) return [];
+  const out = [], L = latest();
+  for (const d of range(a, b)) {
+    const v = m[d];
+    if (!v) continue;
+    for (const [k, idx, minV] of [['clicks', 0, 10], ['impressions', 1, 100]]) {
+      const ref = [7, 14, 21, 28].map(n => m[addDays(d, -n)]).filter(Boolean).map(x => x[idx]);
+      if (ref.length < 3) continue;
+      const exp = median(ref), act = v[idx], mad = median(ref.map(x => Math.abs(x - exp)));
+      if (Math.max(exp, act) < minV) continue;
+      const diff = act - exp, ch = exp ? diff / exp : 1;
+      if (Math.abs(ch) >= 0.35 && Math.abs(diff) >= 3 * mad + minV / 2) { out.push({ site: u, date: d, end: d, n: 1, metric: k, act, exp, diff, ch, dir: diff > 0 ? 'up' : 'down', fresh: d >= addDays(L, -1) }); break; }
+    }
+  }
+  // A lasting shift flags many days in a row; keep it as one episode that starts on its first day.
+  const merged = [];
+  for (const a of out) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.dir === a.dir && a.date <= addDays(prev.end, 3)) { prev.end = a.date; prev.n++; prev.fresh ||= a.fresh; }
+    else merged.push(a);
+  }
+  return merged;
+}
+const anomWhen = a => a.end !== a.date ? fmtRange(a.date, a.end) : sd(a.date);
+const anomText = a => `${tr(a.metric === 'clicks' ? 'Clicks' : 'Impressions')} ${a.diff > 0 ? '+' : '−'}${Math.abs(a.ch * 100).toFixed(0)}% ${t('vs usual for this weekday', 'к обычному для этого дня недели', 'до звичайного для цього дня тижня')}: ${fmt.int(a.act)} ${t('instead of', 'вместо', 'замість')} ~${fmt.int(a.exp)}`;
+const anomCache = new Map();
+// What changed that day: each query, page and country against its daily average over the 7 days before.
+function loadWhy(u, d) {
+  const key = [P.id, u, d, fKey()].join('|');
+  if (anomCache.has(key)) return anomCache.get(key);
+  const ra = addDays(d, -7), rb = addDays(d, -1);
+  const p = Promise.all(['query', 'page', 'country'].map(async dim => {
+    const [cur, ref] = await Promise.all([P.breakdown(u, dim, d, d, S.filt, 5000), P.breakdown(u, dim, ra, rb, S.filt, 5000)]);
+    const rm = new Map(ref.map(r => [r.key, r])), keys = new Set([...cur.map(r => r.key), ...ref.map(r => r.key)]), cm = new Map(cur.map(r => [r.key, r]));
+    const rows = [...keys].map(k => { const c = cm.get(k)?.c || 0, e = (rm.get(k)?.c || 0) / 7, i = cm.get(k)?.i || 0, ei = (rm.get(k)?.i || 0) / 7; return { key: k, c, e, d: c - e, i, ei, di: i - ei }; });
+    return [dim, rows];
+  })).then(Object.fromEntries);
+  anomCache.set(key, p);
+  p.catch(() => anomCache.delete(key));
+  return p;
+}
+function whyHtml(u, a, data) {
+  const head = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${esc(longDate(a.date))}: ${esc(anomText(a))}${a.n > 1 ? ` <span class="muted" style="font-weight:600">· ${esc(t(`lasted ${a.n} unusual days until ${sd(a.end)}`, `необычных дней: ${a.n}, до ${sd(a.end)}`, `незвичайних днів: ${a.n}, до ${sd(a.end)}`))}</span>` : ''}</h2><button class="ghost icon" data-a="anomClose" aria-label="Close">×</button></div>
+    ${a.fresh ? '<p class="muted hint">This is one of the last two days. Google may still be adding data for it, so the numbers can still change.</p>' : ''}`;
+  if (!data) return head + '<p class="muted">Looking at queries, pages and countries for that day…</p>';
+  if (data.err) return head + `<p class="d down">${esc(data.err)}</p>`;
+  const dir = a.dir === 'up' ? 1 : -1, imp = a.metric === 'impressions';
+  const tbl = (dim, title) => {
+    const rows = data[dim].map(r => imp ? { ...r, c: r.i, e: r.ei, d: r.di } : r).filter(r => r.d * dir > 0.5).sort((x, y) => dir * (y.d - x.d)).slice(0, 10);
+    const tot = data[dim].reduce((s, r) => s + (imp ? r.di : r.d), 0);
+    const name = r => dim === 'page' ? pagePath(r.key) : dim === 'country' ? esc(cName(r.key)) : esc(r.key);
+    return `<div><h3>${title}</h3><table class="t"><thead><tr><th>${title.replace(/s$/, '').replace(/ie$/, 'y')}</th><th>That day</th><th>Usual</th><th>Change</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td class="k">${dim === 'query' ? starBtn(u, r.key) : ''}${name(r)}</td><td>${fmt.int(r.c)}</td><td>${r.e ? r.e.toFixed(r.e < 10 ? 1 : 0) : '0'}</td><td title="${tot && Math.abs(tot) >= 1 ? Math.min(999, Math.round(r.d / tot * 100)) + '%' : ''}"><span class="d ${r.d > 0 ? 'up' : 'down'}">${r.d > 0 ? '+' : '−'}${fmt.int(Math.abs(r.d))}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No single row stands out.</td></tr>'}</tbody></table></div>`;
+  };
+  return head + `<p class="muted hint">${imp ? 'Impressions' : 'Clicks'} that day compared with the daily average of the 7 days before.</p>
+    <div class="whyg">${tbl('query', 'Queries')}${tbl('page', 'Pages')}${tbl('country', 'Countries')}</div>`;
+}
+function openWhy(u, d) {
+  const a = anomaliesOf(u, addDays(d, -60) < earliest() ? earliest() : addDays(d, -60), latest()).find(x => x.date === d) || { site: u, date: d, metric: 'clicks', act: 0, exp: 0, diff: 0, ch: 0, dir: 'down' };
+  S.why = { site: u, date: d, a, data: null };
+  const paint = () => { const el = $('why'); if (el && S.why?.date === d) { el.hidden = false; el.innerHTML = whyHtml(u, a, S.why.data); } };
+  paint(); $('why')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  loadWhy(u, d).then(x => { if (S.why?.date === d) { S.why.data = x; paint(); } }).catch(e => { if (S.why?.date === d) { S.why.data = { err: e.message }; paint(); } });
+}
+
 // ---------- notes ----------
 const notesFor = u => S.notes.filter(n => n.site === '*' || n.site === u);
 function openNotes(u) {
@@ -696,12 +774,16 @@ function vSite(r) {
   if (!s) return S.sites.length && !S.syncing ? '<h1>Site not found</h1><p><a href="#sites">Back to all sites</a></p>' : waiting('Site');
   const u = s.siteUrl, x = st(u), D = S.detail;
   if (!x) return waiting(siteLabel(u));
-  const sp = span(), cmpOn = D.compare && sp.has;
+  const sp = span(), cmpOn = D.compare && sp.has, anoms = anomaliesOf(u, sp.start, sp.end);
+  if (S.why && S.why.site !== u) S.why = null;
+  if (S.whyPick?.site === u) { const d = S.whyPick.date; S.whyPick = null; after.push(() => openWhy(u, d)); }
+  else if (S.why) { const d = S.why.date; after.push(() => openWhy(u, d)); }
   if (D.site !== u || D.span !== sp.key) { D.site = u; D.span = sp.key; D.rows = null; D.q = ''; }
   const want = D.dim;
   after.push(() => {
     cleanups.push(drawChart($('schart'), {
       dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null, events: chartEvents(), notes: notesFor(u),
+      anoms: anoms.map(a => ({ date: a.date, dir: a.dir, text: anomText(a) })), onPick: d => openWhy(u, d),
       series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
     if (brandRe(u)) loadBd(u, 'query').then(rows => { const el = $('brand'); if (el && D.site === u) el.innerHTML = brandHtml(u, rows); }).catch(() => {});
@@ -720,7 +802,9 @@ function vSite(r) {
   <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">Daily performance</h2>
     <div class="row">${noteBtn(u)}${updToggle()}${expMenu('daily')}${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div></div>
-    <div class="chartbox" id="schart"></div></div>
+    <div class="chartbox" id="schart"></div>
+    ${anoms.length ? `<div class="anoms"><span class="muted">Unusual days:</span>${anoms.slice(-12).reverse().map(a => `<button class="chip an ${a.dir}" data-a="anomOpen" data-u="${esc(u)}" data-d="${a.date}" title="${esc(anomText(a))}">${a.dir === 'up' ? '▲' : '▼'} ${esc(anomWhen(a))} <span>${a.diff > 0 ? '+' : '−'}${Math.abs(a.ch * 100).toFixed(0)}%</span></button>`).join('')}<span class="muted" style="font-size:13px">Click a day to see what changed.</span></div>` : ''}</div>
+  <div class="panel why" id="why" hidden style="margin-top:16px"></div>
   <div class="panel brandp" id="brand" style="margin-top:16px">${brandHtml(u, null)}</div>
   <div class="panel" style="margin-top:16px">
     <div class="toolbar"><div class="seg">${DIMS.map(([k, l]) => `<button class="${D.dim === k ? 'on' : ''}" data-a="dim" data-k="${k}">${l}</button>`).join('')}</div>
@@ -1185,6 +1269,9 @@ const ACT = {
   mapMode: el => { S.detail.map = el.dataset.k; paintBd(); },
   watch: el => { toggleWatch(el.dataset.u, el.dataset.q); document.querySelectorAll('.star').forEach(b => { if (b.dataset.u === el.dataset.u && b.dataset.q === el.dataset.q) { const on = watched(b.dataset.u, b.dataset.q); b.classList.toggle('on', on); b.title = b.ariaLabel = tr(on ? 'Stop tracking' : 'Track this query'); } }); },
   exp: el => exportAs(el.dataset.k, el.dataset.f),
+  anomOpen: el => openWhy(el.dataset.u, el.dataset.d),
+  anomClose: () => { S.why = null; const w = $('why'); if (w) w.hidden = true; },
+  anomGo: el => { S.whyPick = { site: el.dataset.u, date: el.dataset.d }; location.hash = '#site-' + slug(el.dataset.u); },
   inspLoad: () => loadTopPages(),
   wOpen: (el, e) => { if (e.target.closest('a,button')) return; S.wopen = S.wopen === el.dataset.id ? '' : el.dataset.id; render(); },
   wDel: el => { toggleWatch(el.dataset.u, el.dataset.q); render(); },

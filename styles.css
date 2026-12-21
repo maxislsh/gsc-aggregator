@@ -272,3 +272,14 @@ tr:not(:hover) .star:not(.on){opacity:.35}
 .wr.on td{background:var(--panel2)}
 tr.sub .chartbox{margin:6px 0}
 @media (max-width:700px){.track.mini{width:50px}.mapl{justify-content:flex-start}}
+/* unusual days */
+.anl{stroke-width:1;stroke-dasharray:2 3;opacity:.55}.anl.up{stroke:var(--up)}.anl.down{stroke:var(--down)}
+.an{cursor:pointer}.an.up{fill:var(--up)}.an.down{fill:var(--down)}
+.tip .ant{font-size:12px;font-weight:700;margin-top:4px;display:block}.tip .ant.up{color:var(--up)}.tip .ant.down{color:var(--down)}
+.anoms{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.chip.an{min-height:30px;font-size:13px}.chip.an.up{color:var(--up)}.chip.an.down{color:var(--down)}.chip.an span{background:none;color:inherit;padding:0}
+.whyg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px;margin-top:6px}.whyg h3{margin:4px 0 6px;font-size:15px}
+.whyg>div{min-width:0;overflow-x:auto}.whyg .t{font-size:13px}.whyg .t th,.whyg .t td{padding-left:6px;padding-right:6px}.whyg .t td.k{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br.anr{background:none;border-left:0;border-right:0;border-top:0;width:100%;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.br.anr{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}.br.anr .val{text-align:right;white-space:nowrap}
+@media (max-width:700px){.br.anr{grid-template-columns:minmax(0,1fr) auto}.br.anr>.muted{grid-column:1/-1;grid-row:2;font-size:13px}}

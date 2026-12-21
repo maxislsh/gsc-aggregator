@@ -1,7 +1,7 @@
 // Hand-rolled SVG charts: a sparkline and an interactive line chart.
 // Each series gets its own scale (as in Search Console); the tooltip shows real values.
-import { esc, shortDate, longDate } from './util.js?v=202612211236';
-import { tr } from './i18n.js?v=202612211236';
+import { esc, shortDate, longDate } from './util.js?v=202612211255';
+import { tr } from './i18n.js?v=202612211255';
 
 const clean = v => v.filter(x => x != null && isFinite(x));
 
@@ -75,6 +75,14 @@ export function drawChart(host, cfg) {
       if (i < 0) continue;
       out += `<line class="nt" x1="${x(i)}" x2="${x(i)}" y1="${pt}" y2="${H - pb}"/><circle class="ntd" cx="${x(i)}" cy="${pt + 3}" r="4"><title>${esc(nt.text)}</title></circle>`;
     }
+    // Unusual days: a triangle on the axis, up or down. Click the day for the reasons.
+    for (const an of cfg.anoms || []) {
+      const i = cfg.dates.indexOf(an.date);
+      if (i < 0) continue;
+      const cx = x(i), by = H - pb;
+      out += `<line class="anl ${an.dir}" x1="${cx}" x2="${cx}" y1="${pt}" y2="${by}"/>`;
+      out += an.dir === 'up' ? `<path class="an up" d="M${cx - 6},${by - 1}L${cx + 6},${by - 1}L${cx},${by - 11}Z"/>` : `<path class="an down" d="M${cx - 6},${by - 11}L${cx + 6},${by - 11}L${cx},${by - 1}Z"/>`;
+    }
     for (const s of cfg.series) {
       const all = clean([...s.values, ...(s.prev || [])]);
       let lo = 0, hi = Math.max(...all, 0) || 1;
@@ -107,6 +115,7 @@ export function drawChart(host, cfg) {
     tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
       `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev && i < s.prev.length ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
       (cfg.notes || []).filter(nt => nt.date === cfg.dates[i]).map(nt => `<div class="ntt">✎ ${esc(nt.text)}</div>`).join('') +
+      (cfg.anoms || []).filter(an => an.date === cfg.dates[i]).map(an => `<div class="ant ${an.dir}">⚠ ${esc(an.text)}</div>`).join('') +
       evs.filter(ev => i >= ev.a && i <= ev.b).map(ev => `<div class="evt ${ev.kind}">${esc(tr(ev.name))}</div>`).join('') +
       (cfg.prevDates?.[i] ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
     tip.hidden = false;
@@ -116,6 +125,13 @@ export function drawChart(host, cfg) {
   const leave = () => { tip.hidden = true; const cur = svg.querySelector('.cur'); cur?.setAttribute('x1', -9); cur?.setAttribute('x2', -9); };
   svg.addEventListener('pointermove', move);
   svg.addEventListener('pointerleave', leave);
+  const pick = e => {
+    if (!geo || !cfg.onPick || n < 2) return;
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - rect.left - geo.pl) / (geo.W - geo.pl - geo.pr)) * (n - 1))));
+    if ((cfg.anoms || []).some(an => an.date === cfg.dates[i])) cfg.onPick(cfg.dates[i]);
+  };
+  svg.addEventListener('click', pick);
 
   const chartObserver = new ResizeObserver(draw);
   chartObserver.observe(host);
