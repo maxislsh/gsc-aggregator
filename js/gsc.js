@@ -99,6 +99,11 @@ export function gscProvider() {
       const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: [dim], rowLimit: limit }, f));
       return rows.map(r => ({ key: r.keys[0], c: r.clicks, i: r.impressions, ctr: r.ctr, p: r.position }));
     },
+    // Query and page together: for cannibalization.
+    async pairs(site, start, end, f) {
+      const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: 5000 }, f));
+      return rows.map(r => ({ q: r.keys[0], page: r.keys[1], c: r.clicks, i: r.impressions, p: r.position }));
+    },
     sitemaps: site => api(`${WM}/sites/${encodeURIComponent(site)}/sitemaps`).then(j => j.sitemap || []),
     inspect: (site, url) => api(INSPECT, { inspectionUrl: url, siteUrl: site, languageCode: 'en-US' }),
   };

@@ -8,6 +8,12 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Google updates on charts**: confirmed core and spam updates are shaded on every chart (list in `js/updates.js`).
 - **Indexing**: sitemap status, submitted URLs, errors, warnings and when Google last read them, for every site.
 - **Languages**: English, Ukrainian and Russian (`js/i18n.js`). Light, dark or system theme.
+- **Insights on each site**: queries almost in the top 3, queries with unusually low CTR, keyword cannibalization and pages losing clicks week after week.
+- **Brand vs non-brand** split per site, from your own brand words or a regex.
+- **Notes** on charts for your own changes, next to Google updates.
+- **Settings backup**: export and import tags, pins, notes, brands and rules as one JSON file.
+- **Installable app (PWA)** with an offline app shell, and a phone layout.
+- **Google updates list refreshes itself** daily via GitHub Actions (`.github/workflows/google-updates.yml`).
 - **Dashboard**: totals across all properties, a daily chart against the previous period, biggest gains and drops, clicks by tag.
 - **Sites**: every property as a card or in a sortable table, with clicks, impressions, CTR, position, period-over-period change and sparklines. Search, tags, pins, CSV export.
 - **Site page**: toggle metrics on the chart, compare periods, and break down by query, page, country or device, with new and lost rows marked.
@@ -73,3 +79,7 @@ js/config.js    optional default OAuth client ID
 ## License
 
 MIT
+
+## Deploying changes
+
+Run `./bump-version.sh` before each commit. GitHub Pages lets browsers cache files for 10 minutes; the script stamps a version on every import so users get the new code right away.

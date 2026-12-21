@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse } from './util.js?v=202612211045';
+import { addDays, today, parse } from './util.js?v=202612211054';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -77,6 +77,8 @@ function keysFor(site, tag, dim) {
   }
   const keys = [...set];
   if (dim === 'page') keys.unshift(host + '/');
+  // A few branded queries, so the brand split has something to show.
+  if (dim === 'query') { const b = brandOf(site); keys.splice(2, 0, b, b + ' reviews'); keys.splice(9, 0, b + ' contact'); }
   return keys;
 }
 
@@ -89,6 +91,8 @@ function share(site, f = {}) {
   if (f.page) k *= 0.05 + rng(hash(site + f.page))() * 0.3;
   return k;
 }
+
+export const brandOf = site => site.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').split(/[.\/]/)[0].replace(/-demo$/, '').replace(/-/g, ' ');
 
 export function demoProvider() {
   const end = addDays(today(), -2);
@@ -118,6 +122,19 @@ export function demoProvider() {
         const i = Math.round(c / (meta[j].ctr * (0.8 + r() * 0.4)) + r() * 40);
         return { key, c, i, ctr: i ? c / i : 0, p: +(meta[j].pos * (0.85 + r() * 0.3)).toFixed(1) };
       }).filter(x => x.i > 0);
+    },
+    async pairs(site, a, b, f) {
+      const q = await this.breakdown(site, 'query', a, b, f), pages = keysFor(site, tagOf.get(site), 'page');
+      const r = rng(hash(site + 'pairs')), out = [];
+      q.forEach((row, j) => {
+        const n = r() < 0.18 ? 2 + Math.floor(r() * 2) : 1;
+        let left = 1;
+        for (let k = 0; k < n; k++) {
+          const share = k === n - 1 ? left : left * (0.35 + r() * 0.4); left -= share;
+          out.push({ q: row.key, page: pages[(j * 3 + k * 7) % pages.length], c: Math.round(row.c * share), i: Math.round(row.i * share), p: +(row.p + k * (1 + r() * 4)).toFixed(1) });
+        }
+      });
+      return out;
     },
     async sitemaps(site) {
       await sleep(120 + Math.random() * 200);

@@ -1,11 +1,11 @@
-import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js?v=202612211045';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211045';
-import { demoProvider } from './demo.js?v=202612211045';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211045';
-import { UPDATES } from './updates.js?v=202612211045';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211045';
-import { spark, drawChart } from './chart.js?v=202612211045';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612211045';
+import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js?v=202612211054';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211054';
+import { demoProvider, brandOf } from './demo.js?v=202612211054';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211054';
+import { UPDATES } from './updates.js?v=202612211054';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211054';
+import { spark, drawChart } from './chart.js?v=202612211054';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612211054';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -20,6 +20,8 @@ const M = [
 ];
 const MK = Object.fromEntries(M.map(m => [m.k, m]));
 const DIMS = [['query', 'Queries'], ['page', 'Pages'], ['country', 'Countries'], ['device', 'Devices']];
+const INS = [['opp', 'Almost top 3'], ['lowctr', 'Low CTR'], ['cannib', 'Cannibalization'], ['decay', 'Decaying pages']];
+const isIns = d => INS.some(x => x[0] === d);
 const SORTS = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['dclicks', 'Click change'], ['pclicks', 'Click change %'], ['name', 'Name']];
 const STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 
@@ -32,6 +34,7 @@ const S = {
   cmp: LS.get('cmp', { mode: 'prev', start: '', end: '' }),
   filt: LS.get('filt', { type: 'web', country: '', device: '', page: '' }),
   showUpd: LS.get('showUpd', true),
+  notes: [], brands: {},
   sm: { rows: new Map(), loading: false, at: 0, open: new Set() },
   sites: [], data: new Map(),
   tags: {}, pins: new Set(),
@@ -51,7 +54,13 @@ function loadPrefs() {
   S.tags = LS.get('tags:' + S.mode, null) || P.defaultTags();
   S.pins = new Set(LS.get('pins:' + S.mode, []));
   S.tag = LS.get('tag:' + S.mode, '');
+  S.notes = LS.get('notes:' + S.mode, []);
+  S.brands = LS.get('brands:' + S.mode, {});
 }
+// Demo sites get their name as brand words until the user types their own.
+const brandWords = u => S.brands[u] ?? (S.mode === 'demo' ? brandOf(u) : '');
+const saveNotes = () => LS.set('notes:' + S.mode, S.notes);
+const saveBrands = () => LS.set('brands:' + S.mode, S.brands);
 const saveTags = () => LS.set('tags:' + S.mode, S.tags);
 const savePins = () => LS.set('pins:' + S.mode, [...S.pins]);
 
@@ -296,7 +305,7 @@ function vDash() {
   const alerts = alertsList().filter(a => list.includes(a.s));
 
   after.push(() => cleanups.push(drawChart($('dchart'), {
-    dates, prevDates: sp.has ? prevDates : null, events: chartEvents(),
+    dates, prevDates: sp.has ? prevDates : null, events: chartEvents(), notes: S.notes.filter(n => n.site === '*'),
     series: [
       { label: 'Clicks', color: 'var(--clicks)', values: cd.map(d => d.c), prev: sp.has ? pd.map(d => d.c) : null, f: fmt.int },
       { label: 'Impressions', color: 'var(--impr)', values: cd.map(d => d.i), prev: sp.has ? pd.map(d => d.i) : null, f: fmt.int },
@@ -306,7 +315,7 @@ function vDash() {
   return `<div class="head"><div><h1>${esc(title)}</h1><p class="sub">${esc(rangeLabel())}${alerts.length ? ` · <a href="#alerts">${alerts.length} site${alerts.length > 1 ? 's' : ''} dropping</a>` : ''}</p></div></div>
   ${tagChips(S.sites)}
   <div class="kpis">${M.map(m => `<div class="kpi" style="--c:${m.color}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(A[m.k])}</span><span>${delta(A[m.k], B[m.k], m.kind)}${vsTxt(m.f, B[m.k])}</span></div>`).join('')}</div>
-  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2>${updToggle()}${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
+  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2><div class="row">${noteBtn('*')}${updToggle()}</div>${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
   ${sp.has ? `<div class="two">
     <div class="panel"><h2>Biggest gains</h2><div class="bars">${gains.map(row).join('') || '<p class="muted">No site grew this period.</p>'}</div></div>
     <div class="panel"><h2>Biggest drops</h2><div class="bars">${drops.map(row).join('') || '<p class="muted">No site dropped this period.</p>'}</div></div>
@@ -399,6 +408,150 @@ function bdHtml(u) {
   <div class="foot">Showing ${shown.length} of ${list.length} rows${list.length > shown.length ? ' · export for the rest' : ''}</div>`;
 }
 
+// ---------- insights ----------
+// Typical organic CTR by position (rough industry average). Used only to flag outliers.
+const CTR_AT = [0, 0.28, 0.16, 0.11, 0.08, 0.065, 0.05, 0.04, 0.032, 0.027, 0.023];
+const expCtr = p => p <= 1 ? CTR_AT[1] : p <= 10 ? CTR_AT[Math.floor(p)] + (CTR_AT[Math.ceil(p)] - CTR_AT[Math.floor(p)]) * (p - Math.floor(p)) : Math.max(0.004, 0.023 * 0.85 ** (p - 10));
+const insCache = new Map();
+function loadIns(u, kind) {
+  const sp = span(), key = [P.id, u, kind, sp.key].join('|');
+  if (insCache.has(key)) return insCache.get(key);
+  const run = async () => {
+    if (kind === 'opp' || kind === 'lowctr') {
+      const rows = (await loadBd(u, 'query')).filter(r => !r.lost && r.i > 0);
+      const minI = Math.max(20, Math.round(Math.max(...rows.map(r => r.i), 0) * 0.002));
+      if (kind === 'opp') return rows.filter(r => r.p >= 4 && r.p <= 20 && r.i >= minI)
+        .map(r => ({ key: r.key, p: r.p, i: r.i, c: r.c, ctr: r.ctr, gain: Math.max(0, Math.round(r.i * expCtr(3) - r.c)) }));
+      return rows.filter(r => r.p <= 10 && r.i >= minI * 2).map(r => { const e = expCtr(r.p); return { key: r.key, p: r.p, i: r.i, c: r.c, ctr: r.ctr, exp: e, lost: Math.round(r.i * e - r.c) }; })
+        .filter(r => r.ctr < r.exp * 0.5 && r.lost > 0);
+    }
+    if (kind === 'cannib') {
+      const pairs = await P.pairs(u, sp.start, sp.end, S.filt), byQ = new Map();
+      for (const x of pairs) { const g = byQ.get(x.q) || []; g.push(x); byQ.set(x.q, g); }
+      const out = [];
+      for (const [q, g] of byQ) {
+        const ti = g.reduce((a, x) => a + x.i, 0), tc = g.reduce((a, x) => a + x.c, 0);
+        const real = g.filter(x => x.i >= ti * 0.1).sort((a, b) => b.i - a.i);
+        if (real.length >= 2 && ti >= 20) out.push({ key: q, n: real.length, c: tc, i: ti, pages: real });
+      }
+      return out;
+    }
+    if (kind === 'decay') {
+      const L = latest(), wk = k => [addDays(L, -(7 * (4 - k)) + 1), addDays(L, -(7 * (3 - k)))];
+      const weeks = await Promise.all([0, 1, 2, 3].map(k => P.breakdown(u, 'page', ...wk(k), S.filt)));
+      const maps = weeks.map(w => new Map(w.map(r => [r.key, r.c])));
+      const out = [];
+      for (const page of maps[0].keys()) {
+        const w = maps.map(m => m.get(page) || 0);
+        if (w[0] < 10) continue;
+        const steady = w[1] <= w[0] * 1.05 && w[2] <= w[1] * 1.05 && w[3] <= w[2] * 1.05;
+        if (steady && w[3] <= w[0] * 0.7) out.push({ key: page, w, c1: w[0], c4: w[3], lostc: w[0] - w[3], ch: (w[3] - w[0]) / w[0] });
+      }
+      return out;
+    }
+    return [];
+  };
+  const p = run();
+  insCache.set(key, p);
+  p.catch(() => insCache.delete(key));
+  return p;
+}
+const INS_SPEC = {
+  opp: { sort: 'gain', hint: 'Queries at positions 4–20 with enough impressions. “Extra clicks” is roughly what reaching position 3 would add.',
+    cols: [['k', 'Query'], ['p', 'Position', fmt.pos], ['i', 'Impr.', fmt.int], ['c', 'Clicks', fmt.int], ['ctr', 'CTR', fmt.ctr], ['gain', 'Extra clicks', v => '+' + fmt.int(v)]] },
+  lowctr: { sort: 'lost', hint: 'Queries in the top 10 whose CTR is under half of what is typical for their position. Often a title or snippet problem.',
+    cols: [['k', 'Query'], ['p', 'Position', fmt.pos], ['i', 'Impr.', fmt.int], ['ctr', 'CTR', fmt.ctr], ['exp', 'Typical CTR', fmt.ctr], ['lost', 'Missed clicks', v => '≈' + fmt.int(v)]] },
+  cannib: { sort: 'i', hint: 'Queries where two or more pages of this site each get at least 10% of the impressions.',
+    cols: [['k', 'Query'], ['n', 'Pages', fmt.int], ['i', 'Impr.', fmt.int], ['c', 'Clicks', fmt.int]] },
+  decay: { sort: 'lostc', hint: 'Pages whose clicks fell week after week for the last 4 weeks of data, by at least 30%.',
+    cols: [['k', 'Page'], ['w', '4 weeks'], ['c1', 'First week', fmt.int], ['c4', 'Last week', fmt.int], ['ch', 'Change', v => `<span class="d down">−${Math.abs(v * 100).toFixed(0)}%</span>`]] },
+};
+const pagePath = k => esc(String(k).replace(/^https?:\/\/[^/]+/, '') || '/');
+function insHtml(kind) {
+  const D = S.detail, spec = INS_SPEC[kind];
+  if (!D.rows) return '<p class="muted">Loading…</p>';
+  const list = bdVisible(), shown = list.slice(0, 300);
+  const th = (k, l) => `<th data-a="dsort" data-k="${k}" class="${D.sort.key === k ? 's' : ''}">${l}${D.sort.key === k ? (D.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
+  const cell = (r, [k, , f]) => {
+    if (k === 'k') {
+      const main = kind === 'decay' ? `<a href="${esc(r.key)}" target="_blank" rel="noopener">${pagePath(r.key)}</a>` : esc(r.key);
+      const sub = kind === 'cannib' ? `<div class="pl">${r.pages.map(x => `<div><a href="${esc(x.page)}" target="_blank" rel="noopener">${pagePath(x.page)}</a><span class="muted"><span>${fmt.int(x.i)} impr.</span> · <span>pos. ${fmt.pos(x.p)}</span></span></div>`).join('')}</div>` : '';
+      return `<td class="k">${main}${sub}</td>`;
+    }
+    if (k === 'w') return `<td class="sp">${spark([{ values: r.w, color: 'var(--down)', fill: true }], 110, 28)}</td>`;
+    return `<td>${f ? f(r[k]) : esc(r[k])}</td>`;
+  };
+  return `<p class="muted hint">${spec.hint}</p><div class="scroll"><table class="t"><thead><tr>${spec.cols.map(([k, l]) => k === 'w' ? `<th>${l}</th>` : th(k, l)).join('')}</tr></thead>
+  <tbody>${shown.map(r => `<tr>${spec.cols.map(c => cell(r, c)).join('')}</tr>`).join('') || `<tr><td colspan="${spec.cols.length}" class="muted">Nothing found for this period. That is good news.</td></tr>`}</tbody></table></div>
+  <div class="foot">Showing ${shown.length} of ${list.length} rows${list.length > shown.length ? ' · export for the rest' : ''}</div>`;
+}
+
+// ---------- brand split ----------
+function brandRe(u) {
+  const raw = brandWords(u).trim();
+  if (!raw) return null;
+  try {
+    if (raw.startsWith('/')) return new RegExp(raw.replace(/^\/|\/[a-z]*$/g, ''), 'i');
+    return new RegExp(raw.split(',').map(w => w.trim()).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+  } catch { return null; }
+}
+function brandHtml(u, rows) {
+  const re = brandRe(u), input = `<input type="text" class="brandin" data-c="brand" data-u="${esc(u)}" value="${esc(brandWords(u))}" placeholder="brand, brand name or /regex/" aria-label="Brand words">`;
+  if (!re) return `<div class="row"><b>Brand vs non-brand</b>${input}<span class="muted">Add brand words, separated by commas, to split clicks.</span></div>`;
+  if (!rows) return `<div class="row"><b>Brand vs non-brand</b>${input}<span class="muted">Loading…</span></div>`;
+  const sum = (f, k) => rows.filter(f).reduce((a, r) => a + (r[k] || 0), 0);
+  const isB = r => re.test(String(r.key)), has = span().has;
+  const bc = sum(isB, 'c'), nc = sum(r => !isB(r), 'c'), bp = sum(isB, 'pc'), np = sum(r => !isB(r), 'pc'), tot = bc + nc || 1;
+  return `<div class="row"><b>Brand vs non-brand</b>${input}</div>
+    <div class="split"><i style="width:${bc / tot * 100}%"></i></div>
+    <div class="row splitl"><span><span class="dot b"></span>Brand <b>${fmt.int(bc)}</b> (${(bc / tot * 100).toFixed(0)}%) ${has ? delta(bc, bp, 'rel') : ''}</span>
+    <span><span class="dot n"></span>Non-brand <b>${fmt.int(nc)}</b> (${(nc / tot * 100).toFixed(0)}%) ${has ? delta(nc, np, 'rel') : ''}</span>
+    <span class="muted">From the query table. Google hides rare queries, so totals are lower than in the chart.</span></div>`;
+}
+
+// ---------- notes ----------
+const notesFor = u => S.notes.filter(n => n.site === '*' || n.site === u);
+function openNotes(u) {
+  S.dlgNotes = u; drawNotes(); $('dlg').hidden = false; $('noteText')?.focus();
+}
+function drawNotes() {
+  const u = S.dlgNotes, list = (u === '*' ? S.notes : notesFor(u)).slice().sort((a, b) => b.date.localeCompare(a.date));
+  $('dlgBody').innerHTML = `<h2>Notes</h2><p class="muted" style="margin:0 0 12px;font-size:14px">Notes appear as markers on the charts, so you can match changes with your own work.</p>
+    <form id="noteForm" class="notef"><input type="date" id="noteDate" value="${latest()}" max="${today()}" aria-label="Date">
+      <input type="text" id="noteText" placeholder="What changed, e.g. new titles on category pages" autocomplete="off" aria-label="Note">
+      ${u === '*' ? '' : `<select id="noteScope" aria-label="Applies to"><option value="site">This site</option><option value="*">All sites</option></select>`}
+      <button class="btn">Add</button></form>
+    <div class="notel">${list.map(n => `<div class="row"><span class="muted">${esc(shortDate(n.date))} ${n.date.slice(0, 4)}</span><span style="flex:1">${esc(n.text)}</span>${n.site === '*' ? '<span class="nb">all sites</span>' : u === '*' ? `<span class="nb">${esc(siteLabel(n.site))}</span>` : ''}<button class="ghost icon" data-a="noteDel" data-id="${n.id}" aria-label="Delete note">×</button></div>`).join('') || '<p class="muted">No notes yet.</p>'}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-a="dlgclose">Done</button></div>`;
+}
+function addNote() {
+  const text = $('noteText').value.trim(), date = $('noteDate').value;
+  if (!text || !date) return;
+  const site = S.dlgNotes === '*' || $('noteScope')?.value === '*' ? '*' : S.dlgNotes;
+  S.notes.push({ id: Date.now().toString(36), date, text: text.slice(0, 200), site });
+  saveNotes(); drawNotes(); render();
+}
+const noteBtn = u => `<button class="ghost sm" data-a="notes" data-u="${esc(u)}">+ Note</button>`;
+
+// ---------- settings backup ----------
+function exportSettings() {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith('serpdeck:') && !/^serpdeck:(token|sites:)/.test(k)) out[k.slice(9)] = JSON.parse(localStorage.getItem(k));
+  }
+  const text = JSON.stringify({ app: 'serpdeck', version: 1, exported: new Date().toISOString(), settings: out }, null, 2);
+  if (!download(`serpdeck-settings-${today()}.json`, text)) copyText(text, 'Settings');
+}
+async function importSettings(file) {
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.app !== 'serpdeck' || !j.settings) throw new Error('bad');
+    for (const [k, v] of Object.entries(j.settings)) if (!/^(token|sites:)/.test(k)) LS.set(k, v);
+    toast('Settings imported'); setTimeout(() => location.reload(), 600);
+  } catch { toast('This is not a SERPdeck settings file'); }
+}
+
 function vSite(r) {
   const s = S.sites.find(x => slug(x.siteUrl) === r.slug);
   if (!s) return S.sites.length && !S.syncing ? '<h1>Site not found</h1><p><a href="#sites">Back to all sites</a></p>' : waiting('Site');
@@ -409,12 +562,13 @@ function vSite(r) {
   const want = D.dim;
   after.push(() => {
     cleanups.push(drawChart($('schart'), {
-      dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null, events: chartEvents(),
+      dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null, events: chartEvents(), notes: notesFor(u),
       series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
-    if (!D.rows) loadBd(u, want).then(rows => {
+    if (brandRe(u)) loadBd(u, 'query').then(rows => { const el = $('brand'); if (el && D.site === u) el.innerHTML = brandHtml(u, rows); }).catch(() => {});
+    if (!D.rows) (isIns(want) ? loadIns(u, want) : loadBd(u, want)).then(rows => {
       if (D.site !== u || D.dim !== want) return;
-      D.rows = rows; const el = $('bd'); if (el) el.innerHTML = bdHtml(u);
+      D.rows = rows; const el = $('bd'); if (el) el.innerHTML = isIns(want) ? insHtml(want) : bdHtml(u);
     }).catch(e => { if (e instanceof AuthError) { S.needAuth = true; updateChrome(); } const el = $('bd'); if (el) el.innerHTML = `<p class="d down">${esc(e.message)}</p>`; });
   });
   const gsc = `https://search.google.com/search-console/performance/search-analytics?resource_id=${encodeURIComponent(u)}`;
@@ -425,13 +579,15 @@ function vSite(r) {
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
   <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">Daily performance</h2>
-    <div class="row">${updToggle()}${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div></div>
+    <div class="row">${noteBtn(u)}${updToggle()}${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div></div>
     <div class="chartbox" id="schart"></div></div>
+  <div class="panel brandp" id="brand" style="margin-top:16px">${brandHtml(u, null)}</div>
   <div class="panel" style="margin-top:16px">
     <div class="toolbar"><div class="seg">${DIMS.map(([k, l]) => `<button class="${D.dim === k ? 'on' : ''}" data-a="dim" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="seg ins">${INS.map(([k, l]) => `<button class="${D.dim === k ? 'on' : ''}" data-a="dim" data-k="${k}">${l}</button>`).join('')}</div>
       <input type="search" id="dq" class="search" data-i="dq" placeholder="Filter rows" value="${esc(D.q)}" aria-label="Filter rows">
       <button class="ghost" data-a="bdcopy">Copy CSV</button><button class="ghost" data-a="bdcsv">Download CSV</button></div>
-    <div id="bd">${bdHtml(u)}</div></div>`;
+    <div id="bd">${isIns(D.dim) ? insHtml(D.dim) : bdHtml(u)}</div></div>`;
 }
 
 function vMovers() {
@@ -543,7 +699,10 @@ function vConnect() {
       <li>Under Authorized JavaScript origins add <code>${esc(origin)}</code> (and <code>http://localhost:8080</code> for local work).</li>
       <li>Paste the client ID here and connect.</li></ol></div>
   </div>
-  <div class="panel" style="margin-top:16px"><h2>Cache</h2><div class="row"><span class="muted">Daily data for ${S.data.size} sites is stored in this browser. It refreshes every 6 hours or when you press refresh.</span><button class="ghost" data-a="clearcache">Clear cached data</button></div></div>`;
+  <div class="panel" style="margin-top:16px"><h2>Cache</h2><div class="row"><span class="muted">Daily data for ${S.data.size} sites is stored in this browser. It refreshes every 6 hours or when you press refresh.</span><button class="ghost" data-a="clearcache">Clear cached data</button></div></div>
+  <div class="panel" style="margin-top:16px"><h2>Backup settings</h2><div class="row"><span class="muted">Tags, pins, notes, brand words, alert rules, filters and preferences in one file. Your Google sign-in is not included.</span>
+    <button class="ghost" data-a="exportSettings">Export settings</button><button class="ghost" data-a="importSettings">Import settings</button>
+    <input type="file" id="importFile" data-c="importFile" accept=".json,application/json" hidden></div></div>`;
 }
 
 // ---------- routing & render ----------
@@ -715,7 +874,7 @@ async function copyText(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Copy was blocked by the browser'); }
 }
 
-function resetData() { S.data.clear(); statC.clear(); bdCache.clear(); S.detail.rows = null; S.detail.site = null; }
+function resetData() { S.data.clear(); statC.clear(); bdCache.clear(); insCache.clear(); S.detail.rows = null; S.detail.site = null; }
 function switchMode(mode) {
   S.mode = mode; LS.set('mode', mode);
   P = mode === 'gsc' ? gscProvider() : demoProvider();
@@ -754,8 +913,12 @@ const ACT = {
   addtag: el => addTag(el.dataset.t),
   dlgclose: () => { $('dlg').hidden = true; },
   metric: el => { const k = el.dataset.k, on = S.detail.on; on[k] = !on[k]; if (!Object.values(on).some(Boolean)) on[k] = true; LS.set('detailOn', on); render(); },
-  dim: el => { S.detail.dim = el.dataset.k; S.detail.rows = null; S.detail.sort = { key: 'c', dir: -1 }; render(); },
-  dsort: el => { const k = el.dataset.k, D = S.detail; D.sort = D.sort.key === k ? { key: k, dir: -D.sort.dir } : { key: k, dir: k === 'k' || k === 'p' ? 1 : -1 }; $('bd').innerHTML = bdHtml(); },
+  dim: el => { const k = el.dataset.k; S.detail.dim = k; S.detail.rows = null; S.detail.sort = { key: isIns(k) ? INS_SPEC[k].sort : 'c', dir: -1 }; render(); },
+  notes: el => openNotes(el.dataset.u),
+  noteDel: el => { S.notes = S.notes.filter(n => n.id !== el.dataset.id); saveNotes(); drawNotes(); render(); },
+  exportSettings: () => exportSettings(),
+  importSettings: () => $('importFile').click(),
+  dsort: el => { const k = el.dataset.k, D = S.detail; D.sort = D.sort.key === k ? { key: k, dir: -D.sort.dir } : { key: k, dir: k === 'k' || k === 'p' ? 1 : -1 }; $('bd').innerHTML = isIns(D.dim) ? insHtml(D.dim) : bdHtml(); },
   bdcopy: () => copyText(toCSV(bdRows()), 'CSV'),
   bdcsv: () => { if (!download(`${slug(S.detail.site)}-${S.detail.dim}-${span().end}.csv`, toCSV(bdRows()))) toast('Download blocked here, use Copy CSV'); },
   sitescsv: () => { const csv = toCSV(siteRows()); if (!download(`sites-${span().end}.csv`, csv)) copyText(csv, 'CSV'); },
@@ -770,7 +933,7 @@ const ACT = {
 };
 const INP = {
   q: debounce(el => { S.q = el.value; render(); }, 120),
-  dq: debounce(el => { S.detail.q = el.value; const b = $('bd'); if (b) b.innerHTML = bdHtml(); }, 120),
+  dq: debounce(el => { S.detail.q = el.value; const b = $('bd'); if (b) b.innerHTML = isIns(S.detail.dim) ? insHtml(S.detail.dim) : bdHtml(); }, 120),
   inspText: el => { S.inspect.text = el.value; },
 };
 const CHG = {
@@ -781,6 +944,8 @@ const CHG = {
   dpCS: el => { if (el.value) { DP.cs = el.value; drawDP(); } },
   dpCE: el => { if (el.value) { DP.ce = el.value; drawDP(); } },
   dpMode: el => { DP.mode = el.value; drawDP(); },
+  brand: el => { S.brands[el.dataset.u] = el.value.trim(); saveBrands(); render(); },
+  importFile: el => { if (el.files[0]) importSettings(el.files[0]); el.value = ''; },
   fpType: el => { FP.type = el.value; },
   fpCountry: el => { FP.country = el.value; },
   fpDevice: el => { FP.device = el.value; },
@@ -795,7 +960,10 @@ const CHG = {
 };
 function saveRule() { LS.set('rule', S.rule); render(); }
 
-function bdRows() { return bdVisible().map(r => ({ [S.detail.dim]: r.key, clicks: r.c, clicks_prev: r.pc ?? '', impressions: r.i, ctr: (r.ctr * 100).toFixed(2), position: r.p ? r.p.toFixed(1) : '', position_prev: r.pp ? r.pp.toFixed(1) : '' })); }
+function bdRows() {
+  const k = S.detail.dim;
+  if (isIns(k)) return bdVisible().map(r => Object.fromEntries(INS_SPEC[k].cols.map(([c, l]) => [l.toLowerCase().replace(/\W+/g, '_'), c === 'k' ? r.key : c === 'w' ? r.w.join(' ') : c === 'ctr' || c === 'exp' ? (r[c] * 100).toFixed(2) : c === 'ch' ? (r[c] * 100).toFixed(0) : r[c]]).concat(k === 'cannib' ? [['pages_list', r.pages.map(x => x.page).join(' ')]] : [])));
+  return bdVisible().map(r => ({ [S.detail.dim]: r.key, clicks: r.c, clicks_prev: r.pc ?? '', impressions: r.i, ctr: (r.ctr * 100).toFixed(2), position: r.p ? r.p.toFixed(1) : '', position_prev: r.pp ? r.pp.toFixed(1) : '' })); }
 function siteRows() {
   return sorted(filtered(true)).map(s => { const x = st(s.siteUrl); return { site: s.siteUrl, tags: tagsOf(s.siteUrl).join('; '), clicks: x?.cur.clicks ?? '', clicks_prev: x?.prev.clicks ?? '', impressions: x?.cur.impressions ?? '', impressions_prev: x?.prev.impressions ?? '', ctr: x ? (x.cur.ctr * 100).toFixed(2) : '', position: x ? x.cur.position.toFixed(1) : '', position_prev: x ? x.prev.position.toFixed(1) : '' }; });
 }
@@ -868,6 +1036,7 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'tagForm') addTag($('tagIn').value);
   if (e.target.id === 'connForm') connect($('clientId').value);
   if (e.target.id === 'inspForm') runInspect();
+  if (e.target.id === 'noteForm') addNote();
 });
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
@@ -881,7 +1050,7 @@ $('palQ').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); goPal(palIdx); }
 });
 $('openPal').addEventListener('click', openPal);
-$('refresh').addEventListener('click', () => { bdCache.clear(); S.detail.rows = null; sync({ force: true }); });
+$('refresh').addEventListener('click', () => { bdCache.clear(); insCache.clear(); S.detail.rows = null; sync({ force: true }); });
 // Theme: follow the system, or force light or dark. Saved per browser.
 const THEMES = { auto: ['System theme', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'],
   light: ['Light theme', '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
@@ -924,5 +1093,7 @@ function boot(saved = {}) {
   if (S.mode === 'gsc' && !hasToken()) { S.needAuth = true; sync({ offline: true }); }
   else sync();
 }
+// Installable app: the service worker keeps the app shell for offline use. Data stays in IndexedDB.
+if ('serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href) && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.claude?.hot?.snapshot?.(() => ({ q: S.q, insp: S.inspect.text }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});

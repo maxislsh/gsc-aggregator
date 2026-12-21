@@ -1,7 +1,7 @@
 // Hand-rolled SVG charts: a sparkline and an interactive line chart.
 // Each series gets its own scale (as in Search Console); the tooltip shows real values.
-import { esc, shortDate, longDate } from './util.js?v=202612211045';
-import { tr } from './i18n.js?v=202612211045';
+import { esc, shortDate, longDate } from './util.js?v=202612211054';
+import { tr } from './i18n.js?v=202612211054';
 
 const clean = v => v.filter(x => x != null && isFinite(x));
 
@@ -29,7 +29,7 @@ export function spark(series, w = 300, h = 56) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
 }
 
-// cfg: { dates, prevDates?, events?: [{ name, kind, start, end }], series: [{ label, color, values, prev?, f, invert }] }
+// cfg: { dates, prevDates?, notes?: [{ date, text }], events?: [{ name, kind, start, end }], series: [{ label, color, values, prev?, f, invert }] }
 // Returns a cleanup function.
 export function drawChart(host, cfg) {
   if (!host) return () => {};
@@ -68,6 +68,12 @@ export function drawChart(host, cfg) {
       const lx = Math.min(a, W - pr - lw);
       if (row < 3 && (r < 0 || rows[row] <= lx)) { rows[row] = lx + lw; out += `<text class="evl" x="${lx + 4}" y="${pt + 12 + row * 14}">${esc(label)}</text>`; }
     }
+    // Your own notes: a solid line with a dot at the top.
+    for (const nt of cfg.notes || []) {
+      const i = cfg.dates.indexOf(nt.date);
+      if (i < 0) continue;
+      out += `<line class="nt" x1="${x(i)}" x2="${x(i)}" y1="${pt}" y2="${H - pb}"/><circle class="ntd" cx="${x(i)}" cy="${pt + 3}" r="4"><title>${esc(nt.text)}</title></circle>`;
+    }
     for (const s of cfg.series) {
       const all = clean([...s.values, ...(s.prev || [])]);
       let lo = 0, hi = Math.max(...all, 0) || 1;
@@ -99,6 +105,7 @@ export function drawChart(host, cfg) {
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx);
     tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
       `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev && i < s.prev.length ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
+      (cfg.notes || []).filter(nt => nt.date === cfg.dates[i]).map(nt => `<div class="ntt">✎ ${esc(nt.text)}</div>`).join('') +
       evs.filter(ev => i >= ev.a && i <= ev.b).map(ev => `<div class="evt ${ev.kind}">${esc(tr(ev.name))}</div>`).join('') +
       (cfg.prevDates?.[i] ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
     tip.hidden = false;

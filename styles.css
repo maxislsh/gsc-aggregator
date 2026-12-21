@@ -214,3 +214,36 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .fpp .f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
 .t tr.sub td{font-size:14px;background:var(--panel2)}
 .lang{min-height:40px;padding:0 8px;font-weight:600}
+/* insights, brand split, notes */
+.seg.ins{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.hint{font-size:14px;margin:0 0 10px}
+.t td .pl{margin-top:6px;display:grid;gap:3px;font-size:13px;font-weight:400}
+.t td .pl div{display:flex;gap:10px;justify-content:space-between}
+.brandp .row{gap:10px 14px}
+.brandin{flex:1 1 220px;max-width:360px}
+.split{height:10px;border-radius:99px;background:color-mix(in srgb,var(--impr) 35%,var(--panel2));overflow:hidden;margin:12px 0 8px}
+.split i{display:block;height:100%;background:var(--clicks)}
+.splitl{font-size:14px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.dot.b{background:var(--clicks)}.dot.n{background:color-mix(in srgb,var(--impr) 60%,var(--panel2))}
+.ghost.sm{min-height:32px;padding:0 10px;font-size:13px}
+.chart .nt{stroke:var(--ink);stroke-width:1.5;opacity:.55}.chart .ntd{fill:var(--ink);cursor:help}
+.tip .ntt{font-size:12px;font-weight:700;margin-top:4px}
+.notef{display:grid;grid-template-columns:150px 1fr auto auto;gap:8px}
+.notef input,.notef select{min-height:40px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.notel{display:grid;gap:6px;margin-top:14px;max-height:40vh;overflow:auto}
+.notel .row{flex-wrap:nowrap;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
+@media (max-width:560px){.notef{grid-template-columns:1fr 1fr}.notef #noteText{grid-column:1/-1}}
+@media (max-width:1500px){.find kbd{display:none}}
+/* phones */
+@media (max-width:700px){
+  .top{position:static}
+  .bar{gap:8px;padding:8px 12px}
+  nav{order:3;width:100%;flex-basis:100%}
+  .tools{width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .tools>*{flex-shrink:0}
+  .find,.acct{display:none}
+  .period small{display:none}
+  .dp,.dp.fp{position:fixed;left:8px;right:8px;top:12px;width:auto;max-height:calc(100vh - 24px);overflow:auto}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .chips .chip{flex-shrink:0}
+  h1{font-size:26px}
+}
