@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211347';
+import { setLocale } from './util.js?v=202612211421';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -128,6 +128,7 @@ const D = {
     "This is not a SERPdeck settings file": "Это не файл настроек SERPdeck",
     "Settings copied": "Настройки скопированы",
     'Clinics': 'Клиники', 'E-commerce': 'E-commerce', 'Education': 'Образование', 'Hotels': 'Отели', 'Local services': 'Локальные услуги', 'Media': 'Медиа', 'Tile installers': 'Укладка плитки', 'Travel': 'Путешествия',
+    "Open in Pulsedeck": "Открыть в Pulsedeck",
   },
   uk: {
     'Dashboard': 'Дашборд', 'Sites': 'Сайти', 'Movers': 'Зміни', 'Alerts': 'Алерти', 'Inspect URL': 'Перевірка URL', 'Indexing': 'Індексація',
@@ -239,6 +240,7 @@ const D = {
     "This is not a SERPdeck settings file": "Це не файл налаштувань SERPdeck",
     "Settings copied": "Налаштування скопійовано",
     'Clinics': 'Клініки', 'E-commerce': 'E-commerce', 'Education': 'Освіта', 'Hotels': 'Готелі', 'Local services': 'Локальні послуги', 'Media': 'Медіа', 'Tile installers': 'Укладання плитки', 'Travel': 'Подорожі',
+    "Open in Pulsedeck": "Відкрити в Pulsedeck",
   },
 };
 

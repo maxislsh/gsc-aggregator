@@ -1,12 +1,12 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612211347';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612211347';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211347';
-import { demoProvider, brandOf } from './demo.js?v=202612211347';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211347';
-import { UPDATES } from './updates.js?v=202612211347';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211347';
-import { spark, drawChart } from './chart.js?v=202612211347';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612211347';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612211421';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612211421';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211421';
+import { demoProvider, brandOf } from './demo.js?v=202612211421';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211421';
+import { UPDATES } from './updates.js?v=202612211421';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211421';
+import { spark, drawChart } from './chart.js?v=202612211421';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612211421';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -418,7 +418,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612211347').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612211421').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -800,6 +800,35 @@ async function importSettings(file) {
   } catch { toast('This is not a SERPdeck settings file'); }
 }
 
+// Pulsedeck, the Google Analytics 4 sister app in analytics/, runs on this same origin.
+// It records which GA4 property belongs to which site, so a site page can show the leads
+// that Google visitors bring and link straight to the matching property.
+const pdHost = u => u.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '');
+function pdProp(u) { try { return JSON.parse(localStorage.getItem('pulsedeck:hostmap') || '{}')[pdHost(u)] || null; } catch { return null; } }
+function pdLive() { try { const t = JSON.parse(localStorage.getItem('pulsedeck:token') || 'null'); return !!t && t.exp > Date.now(); } catch { return false; } }
+const GA_CACHE = new Map();
+async function gaStrip(u, sp) {
+  const num = pdProp(u); if (!num || !pdLive()) return;
+  const key = `${num}|${sp.key}`;
+  try {
+    if (!GA_CACHE.has(key)) GA_CACHE.set(key, (async () => {
+      const { gaProvider } = await import('../analytics/js/ga.js?v=202612211421');
+      const ga = gaProvider(), GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }], prop = `properties/${num}`;
+      const [cur, prev] = await Promise.all([ga.total(prop, sp.start, sp.end, {}, GO), sp.has ? ga.total(prop, sp.pstart, sp.pend, {}, GO) : null]);
+      return { cur, prev };
+    })());
+    const { cur, prev } = await GA_CACHE.get(key);
+    const el = $('ga'); if (!el || S.detail.site !== u) return;
+    const d = (a, b) => prev ? delta(a, b, 'rel') : '';
+    const rate = c => c.s ? c.k / c.s : 0;
+    el.innerHTML = `<div class="panel gastrip"><span class="muted">${esc(t('Google Analytics, visits from Google:', 'Google Analytics, визиты из Google:', 'Google Analytics, візити з Google:'))}</span>
+      <span><b>${fmt.int(cur.s)}</b> ${esc(t('sessions', 'сеансов', 'сеансів'))} ${d(cur.s, prev?.s)}</span>
+      <span><b>${fmt.int(cur.k)}</b> ${esc(t('key events', 'ключевых событий', 'ключових подій'))} ${d(cur.k, prev?.k)}</span>
+      <span><b>${(rate(cur) * 100).toFixed(2)}%</b> ${esc(t('key event rate', 'конверсия', 'конверсія'))}</span>
+      <a href="analytics/#p/${esc(num)}/seo">${esc(t('Pages and queries that bring leads →', 'Страницы и запросы, которые приносят заявки →', 'Сторінки й запити, що приносять заявки →'))}</a></div>`;
+  } catch (e) { GA_CACHE.delete(key); console.warn('Pulsedeck', e); }
+}
+
 function vSite(r) {
   const s = S.sites.find(x => slug(x.siteUrl) === r.slug);
   if (!s) return S.sites.length && !S.syncing ? '<h1>Site not found</h1><p><a href="#sites">Back to all sites</a></p>' : waiting('Site');
@@ -817,6 +846,7 @@ function vSite(r) {
       anoms: anoms.map(a => ({ date: a.date, dir: a.dir, text: anomText(a) })), onPick: d => openWhy(u, d),
       series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
+    if (S.mode !== 'demo') gaStrip(u, sp);
     if (brandRe(u)) loadBd(u, 'query').then(rows => { const el = $('brand'); if (el && D.site === u) el.innerHTML = brandHtml(u, rows); }).catch(() => {});
     if (D.rows) paintBd();
     else (isIns(want) ? loadIns(u, want) : loadBd(u, want)).then(rows => {
@@ -829,8 +859,10 @@ function vSite(r) {
   <div class="head"><div class="row" style="gap:12px">${avatar(u)}<div><h1 style="margin:0">${esc(siteLabel(u))}</h1><p class="sub">${tr(u.startsWith('sc-domain:') ? 'Domain property' : 'URL-prefix property')} · ${esc(rangeLabel())}</p></div></div>
     <div class="row"><div class="tags">${tagsOf(u).map(tagHtml).join('')}<button class="addtag" data-a="edittags" data-u="${esc(u)}">${tagsOf(u).length ? 'Edit tags' : '+ tag'}</button></div>
     <button class="ghost" data-a="pin" data-u="${esc(u)}">${S.pins.has(u) ? 'Unpin' : 'Pin to top'}</button>
+    ${pdProp(u) ? `<a class="ghost" href="analytics/#p/${esc(pdProp(u))}/seo">Open in Pulsedeck</a>` : ''}
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
   <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
+  <div id="ga"></div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">Daily performance</h2>
     <div class="row">${noteBtn(u)}${updToggle()}${expMenu('daily')}${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div></div>
     <div class="chartbox" id="schart"></div>

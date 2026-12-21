@@ -283,3 +283,9 @@ tr.sub .chartbox{margin:6px 0}
 .br.anr{background:none;border-left:0;border-right:0;border-top:0;width:100%;cursor:pointer;text-align:left;font:inherit;color:inherit}
 .br.anr{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}.br.anr .val{text-align:right;white-space:nowrap}
 @media (max-width:700px){.br.anr{grid-template-columns:minmax(0,1fr) auto}.br.anr>.muted{grid-column:1/-1;grid-row:2;font-size:13px}}
+
+/* Link to Pulsedeck, the GA4 sister app, and its strip on a site page */
+nav a.sw{margin-left:auto;color:var(--mute);font-weight:600;border:1px dashed var(--line)}
+@media (max-width:700px){nav a.sw{margin-left:0}}
+.gastrip{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:12px 16px;margin-top:12px}
+.gastrip a{margin-left:auto;font-weight:600}
