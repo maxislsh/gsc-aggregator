@@ -1,0 +1,130 @@
+// Made-up data with the same shape as the Search Console API, so the whole UI
+// can be tried without a Google account. Deterministic: same site, same numbers.
+import { addDays, today, parse } from './util.js';
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const SITES = [
+  ['https://brightsmile-dental.com/', 'Clinics'], ['sc-domain:vitaclinic-demo.com.ua', 'Clinics'], ['https://physiolab-roma.it/', 'Clinics'],
+  ['https://dermacare-demo.com/', 'Clinics'], ['https://orthopoint-clinic.com/', 'Clinics'],
+  ['https://tilemasters-ca.com/', 'Tile installers'], ['https://rivergate-tile.com/', 'Tile installers'], ['sc-domain:stonecraft-floors.com', 'Tile installers'],
+  ['https://oakridge-tiling.com/', 'Tile installers'], ['https://sunset-tile-pros.com/', 'Tile installers'], ['https://granitebay-tile.com/', 'Tile installers'],
+  ['sc-domain:urbanbike-store.com', 'E-commerce'], ['https://kavashop-demo.com.ua/', 'E-commerce'], ['https://petpantry-demo.co.uk/', 'E-commerce'],
+  ['https://lumenlamps-demo.de/', 'E-commerce'], ['https://outdoorgear-hub.com/', 'E-commerce'], ['https://handmade-ceramics.shop/', 'E-commerce'],
+  ['https://hotel-mareblu-demo.it/', 'Hotels'], ['https://villa-aurora-ischia.it/', 'Hotels'], ['https://carpathian-lodge-demo.com.ua/', 'Hotels'],
+  ['sc-domain:bustickets-demo.com', 'Travel'], ['https://ferry-routes-demo.com/', 'Travel'],
+  ['https://econ-academy-demo.org/', 'Education'], ['https://codecamp-school-demo.com/', 'Education'], ['https://lingua-online-demo.com/', 'Education'],
+  ['https://plumbing-rescue-demo.com/', 'Local services'], ['https://fastmovers-la-demo.com/', 'Local services'], ['https://solar-install-pro-demo.com/', 'Local services'],
+  ['https://rescue-training-hub.com/', 'Local services'],
+  ['https://gadget-notes-demo.com/', 'Media'], ['https://kitchen-stories-demo.com/', 'Media'], ['https://trailrunner-mag-demo.com/', 'Media'],
+  ['https://boardgame-corner-demo.com/', 'Media'], ['https://fintech-weekly-demo.com/', 'Media'],
+];
+
+const WORDS = {
+  'Clinics': ['dentist', 'teeth whitening', 'dental implants', 'braces', 'physiotherapy', 'back pain treatment', 'dermatologist', 'acne treatment', 'orthodontist', 'root canal'],
+  'Tile installers': ['tile installation', 'bathroom tile', 'kitchen backsplash', 'floor tile', 'tile contractor', 'shower remodel', 'porcelain tile', 'grout repair', 'tile installer'],
+  'E-commerce': ['buy bike', 'coffee beans', 'dog food', 'pendant lamp', 'hiking boots', 'ceramic mug', 'gift set', 'e-bike', 'tent'],
+  'Hotels': ['hotel ischia', 'sea view hotel', 'spa hotel', 'mountain lodge', 'family hotel', 'hotel with pool', 'romantic weekend'],
+  'Travel': ['bus tickets', 'ferry schedule', 'bus to warsaw', 'night bus', 'ferry to capri', 'cheap tickets'],
+  'Education': ['economics course', 'python bootcamp', 'learn english online', 'mba program', 'data science course', 'online school'],
+  'Local services': ['emergency plumber', 'movers', 'solar panels install', 'first aid training', 'water heater repair', 'moving company'],
+  'Media': ['best laptop', 'easy dinner recipes', 'trail running shoes', 'board game reviews', 'budget app', 'smartphone review'],
+};
+const MODS = ['', 'near me', 'cost', 'price', 'best', 'reviews', 'how to choose', '2026', 'cheap', 'open now', 'online', 'top 10'];
+const COUNTRIES = ['usa', 'ukr', 'ita', 'gbr', 'deu', 'pol', 'can', 'fra', 'esp', 'nld', 'aus', 'ind'];
+
+const DAYS = 500;
+
+function genSeries(site, end) {
+  const r = rng(hash(site));
+  const base = Math.exp(r() * 5.6 + 1.1);
+  const ctr0 = 0.006 + r() * 0.07;
+  const pos0 = 2.5 + r() * 22;
+  const trend = (r() - 0.42) * 1.3;
+  const evDay = r() < 0.45 ? DAYS - 6 - Math.floor(r() * 45) : Math.floor(r() * DAYS);
+  const evMag = (r() - 0.5) * 1.4, spike = r() < 0.35;
+  const start = addDays(end, -(DAYS - 1));
+  const out = [];
+  let d = start;
+  for (let k = 0; k < DAYS; k++) {
+    const dow = parse(d).getDay(), t = k / DAYS;
+    let lvl = base * Math.max(0.05, 1 + trend * t) * (1 + 0.12 * Math.sin(t * 12.5));
+    if (spike ? Math.abs(k - evDay) < 5 : k >= evDay) lvl *= Math.max(0.15, 1 + evMag);
+    const c = Math.max(0, Math.round(lvl * (dow === 0 || dow === 6 ? 0.8 : 1.05) * (0.78 + r() * 0.44)));
+    const i = Math.max(c, Math.round(c / (ctr0 * (0.85 + r() * 0.3)) + r() * base * 2));
+    const p = Math.max(1, pos0 * (1 - trend * t * 0.25) * (0.92 + r() * 0.16));
+    out.push({ date: d, c, i, p: +p.toFixed(2) });
+    d = addDays(d, 1);
+  }
+  return out;
+}
+
+function keysFor(site, tag, dim) {
+  const r = rng(hash(site + dim));
+  if (dim === 'device') return ['MOBILE', 'DESKTOP', 'TABLET'];
+  if (dim === 'country') return [...COUNTRIES].sort(() => r() - 0.5);
+  const words = WORDS[tag] || WORDS.Media, host = site.replace(/^sc-domain:/, 'https://').replace(/\/$/, '');
+  const set = new Set();
+  while (set.size < 80) {
+    const w = words[Math.floor(r() * words.length)], m = MODS[Math.floor(r() * MODS.length)];
+    set.add(dim === 'page' ? `${host}/${w.replace(/\s+/g, '-')}${m ? '/' + m.replace(/\s+/g, '-') : ''}/` : `${w} ${m}`.trim());
+  }
+  const keys = [...set];
+  if (dim === 'page') keys.unshift(host + '/');
+  return keys;
+}
+
+export function demoProvider() {
+  const end = addDays(today(), -2);
+  const series = new Map(), tagOf = new Map(SITES);
+  const get = s => { if (!series.has(s)) series.set(s, genSeries(s, end)); return series.get(s); };
+  return {
+    id: 'demo',
+    defaultTags: () => Object.fromEntries(SITES.map(([u, t]) => [u, [t]])),
+    async listSites() { await sleep(150); return SITES.map(([u]) => ({ siteUrl: u, permissionLevel: 'siteOwner' })); },
+    async daily(site, a, b) {
+      await sleep(15 + Math.random() * 50);
+      return get(site).filter(x => x.date >= a && x.date <= b);
+    },
+    async breakdown(site, dim, a, b) {
+      await sleep(250);
+      const days = get(site).filter(x => x.date >= a && x.date <= b);
+      const total = days.reduce((s, x) => s + x.c, 0);
+      const keys = keysFor(site, tagOf.get(site), dim), r = rng(hash(site + dim + a));
+      const fixed = rng(hash(site + dim + 'fixed'));
+      const meta = keys.map(() => ({ ctr: 0.01 + fixed() * 0.12, pos: 1 + fixed() * 30 }));
+      const w = keys.map((_, j) => (1 / (j + 1) ** 0.9) * (0.6 + r() * 0.8) * (r() < 0.06 ? 0 : 1));
+      const sw = w.reduce((s, x) => s + x, 0) || 1;
+      return keys.map((key, j) => {
+        const c = Math.round(total * w[j] / sw);
+        const i = Math.round(c / (meta[j].ctr * (0.8 + r() * 0.4)) + r() * 40);
+        return { key, c, i, ctr: i ? c / i : 0, p: +(meta[j].pos * (0.85 + r() * 0.3)).toFixed(1) };
+      }).filter(x => x.i > 0);
+    },
+    async inspect(site, url) {
+      await sleep(400 + Math.random() * 500);
+      const r = rng(hash(url)), x = r();
+      const verdict = x < 0.72 ? 'PASS' : x < 0.9 ? 'NEUTRAL' : 'FAIL';
+      const crawl = new Date(Date.now() - r() * 30 * 864e5).toISOString();
+      return { inspectionResult: {
+        inspectionResultLink: 'https://search.google.com/search-console',
+        indexStatusResult: {
+          verdict,
+          coverageState: verdict === 'PASS' ? 'Submitted and indexed' : verdict === 'NEUTRAL' ? 'Crawled - currently not indexed' : 'Not found (404)',
+          robotsTxtState: 'ALLOWED', indexingState: 'INDEXING_ALLOWED',
+          pageFetchState: verdict === 'FAIL' ? 'NOT_FOUND' : 'SUCCESSFUL',
+          lastCrawlTime: crawl, crawledAs: 'MOBILE',
+          googleCanonical: verdict === 'PASS' ? url : undefined, userCanonical: url,
+          sitemap: [site.replace(/^sc-domain:/, 'https://').replace(/\/?$/, '/') + 'sitemap.xml'],
+        },
+        mobileUsabilityResult: { verdict: verdict === 'FAIL' ? 'VERDICT_UNSPECIFIED' : 'PASS' },
+        richResultsResult: verdict === 'PASS' ? { verdict: 'PASS', detectedItems: [{ richResultType: 'Breadcrumbs' }, { richResultType: 'FAQ' }] } : undefined,
+      } };
+    },
+  };
+}

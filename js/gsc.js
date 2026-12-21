@@ -1,0 +1,93 @@
+// Google Search Console API client. Runs in the browser with an OAuth access
+// token from Google Identity Services; nothing goes through a server of ours.
+
+const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+const WM = 'https://www.googleapis.com/webmasters/v3';
+const INSPECT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
+const TK = 'serpdeck:token';
+
+export class AuthError extends Error { constructor(m = 'Google sign-in needed') { super(m); this.name = 'AuthError'; } }
+
+let token = null, exp = 0;
+try { const t = JSON.parse(sessionStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp } = { token: t.t, exp: t.exp }); } catch {}
+
+export const hasToken = () => !!token && Date.now() < exp;
+
+function loadGIS() {
+  return new Promise((res, rej) => {
+    if (window.google?.accounts?.oauth2) return res();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('Could not load Google sign-in. Open SERPdeck from its own address (GitHub Pages or localhost).'));
+    document.head.append(s);
+  });
+}
+
+// Must be called from a click: Google opens a popup.
+export async function signIn(clientId) {
+  await loadGIS();
+  return new Promise((res, rej) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: SCOPE,
+      callback: r => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        token = r.access_token;
+        exp = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
+        try { sessionStorage.setItem(TK, JSON.stringify({ t: token, exp })); } catch {}
+        res();
+      },
+      error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed' : (e?.message || 'Google sign-in failed'))),
+    });
+    client.requestAccessToken({ prompt: '' });
+  });
+}
+
+export function signOut() {
+  try { if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {}); } catch {}
+  token = null; exp = 0;
+  try { sessionStorage.removeItem(TK); } catch {}
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function api(url, body, tries = 0) {
+  if (!hasToken()) throw new AuthError();
+  const r = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 401) { token = null; throw new AuthError('Google session expired'); }
+  if ((r.status === 429 || r.status >= 500) && tries < 4) { await sleep(800 * 2 ** tries + Math.random() * 400); return api(url, body, tries + 1); }
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error?.message || `Search Console API error ${r.status}`);
+  }
+  return r.json();
+}
+
+const sa = (site, body) => api(`${WM}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, body).then(j => j.rows || []);
+
+export function gscProvider() {
+  return {
+    id: 'gsc',
+    defaultTags: () => ({}),
+    async listSites() {
+      const j = await api(`${WM}/sites`);
+      return (j.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser')
+        .sort((a, b) => a.siteUrl.localeCompare(b.siteUrl));
+    },
+    async daily(site, start, end) {
+      const rows = await sa(site, { startDate: start, endDate: end, dimensions: ['date'], rowLimit: 25000, type: 'web' });
+      return rows.map(r => ({ date: r.keys[0], c: r.clicks, i: r.impressions, p: r.position }));
+    },
+    async breakdown(site, dim, start, end, limit = 1000) {
+      const rows = await sa(site, { startDate: start, endDate: end, dimensions: [dim], rowLimit: limit, type: 'web' });
+      return rows.map(r => ({ key: r.keys[0], c: r.clicks, i: r.impressions, ctr: r.ctr, p: r.position }));
+    },
+    inspect: (site, url) => api(INSPECT, { inspectionUrl: url, siteUrl: site, languageCode: 'en-US' }),
+  };
+}

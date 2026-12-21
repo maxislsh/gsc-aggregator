@@ -1,0 +1,87 @@
+// Hand-rolled SVG charts: a sparkline and an interactive line chart.
+// Each series gets its own scale (as in Search Console); the tooltip shows real values.
+import { esc, shortDate, longDate } from './util.js';
+
+const clean = v => v.filter(x => x != null && isFinite(x));
+
+function pathOf(vals, x, y) {
+  let d = '', pen = false;
+  vals.forEach((v, i) => {
+    if (v == null || !isFinite(v)) { pen = false; return; }
+    d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1);
+    pen = true;
+  });
+  return d;
+}
+
+// series: [{ values, color, fill }]
+export function spark(series, w = 300, h = 56) {
+  const body = series.map(s => {
+    const n = s.values.length;
+    if (n < 2) return '';
+    const hi = Math.max(...clean(s.values), 1);
+    const x = i => (i / (n - 1)) * w, y = v => h - 2 - (v / hi) * (h - 8);
+    const d = pathOf(s.values, x, y);
+    return (s.fill ? `<path class="area" d="${d}L${w},${h}L0,${h}Z" fill="${s.color}"/>` : '') +
+      `<path d="${d}" stroke="${s.color}"/>`;
+  }).join('');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
+}
+
+// cfg: { dates, prevDates?, series: [{ label, color, values, prev?, f, invert }] }
+// Returns a cleanup function.
+export function drawChart(host, cfg) {
+  if (!host) return () => {};
+  host.innerHTML = '<svg class="chart" role="img" aria-label="Daily chart"></svg><div class="tip" hidden></div>';
+  const svg = host.querySelector('svg'), tip = host.querySelector('.tip');
+  const n = cfg.dates.length;
+  let geo = null;
+
+  const draw = () => {
+    const W = host.clientWidth || 600, H = host.clientHeight || 300, pl = 4, pr = 4, pt = 10, pb = 26;
+    const x = i => pl + (n < 2 ? 0 : (i / (n - 1)) * (W - pl - pr));
+    let out = '';
+    for (let g = 0; g <= 3; g++) { const y = pt + g * (H - pt - pb) / 3; out += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}"/>`; }
+    const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 80))));
+    for (let i = 0; i < n; i += every) {
+      const anchor = i === 0 ? 'start' : x(i) > W - 40 ? 'end' : 'middle';
+      out += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="${anchor}">${esc(shortDate(cfg.dates[i]))}</text>`;
+    }
+    for (const s of cfg.series) {
+      const all = clean([...s.values, ...(s.prev || [])]);
+      let lo = 0, hi = Math.max(...all, 0) || 1;
+      if (s.invert) { lo = Math.max(0, Math.min(...all) - 0.5); hi = Math.max(...all) + 0.5; }
+      const span = (hi - lo) || 1;
+      const y = v => s.invert ? pt + ((v - lo) / span) * (H - pt - pb) : H - pb - ((v - lo) / span) * (H - pt - pb);
+      if (s.prev) out += `<path class="ln pv" d="${pathOf(s.prev, x, y)}" stroke="${s.color}"/>`;
+      out += `<path class="ln" d="${pathOf(s.values, x, y)}" stroke="${s.color}"/>`;
+    }
+    out += `<line class="cur" x1="-9" x2="-9" y1="${pt}" y2="${H - pb}"/>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W); svg.setAttribute('height', H);
+    svg.innerHTML = out;
+    geo = { W, pl, pr, x };
+  };
+
+  const move = e => {
+    if (!geo || n < 1) return;
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - rect.left - geo.pl) / (geo.W - geo.pl - geo.pr)) * (n - 1))));
+    const cx = geo.x(i), cur = svg.querySelector('.cur');
+    cur.setAttribute('x1', cx); cur.setAttribute('x2', cx);
+    tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
+      `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
+      (cfg.prevDates ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
+    tip.hidden = false;
+    const tw = tip.offsetWidth;
+    tip.style.left = (cx + 14 + tw > geo.W ? Math.max(0, cx - 14 - tw) : cx + 14) + 'px';
+  };
+  const leave = () => { tip.hidden = true; const cur = svg.querySelector('.cur'); cur?.setAttribute('x1', -9); cur?.setAttribute('x2', -9); };
+  svg.addEventListener('pointermove', move);
+  svg.addEventListener('pointerleave', leave);
+
+  const chartObserver = new ResizeObserver(draw);
+  chartObserver.observe(host);
+  draw();
+  return () => chartObserver.disconnect();
+}

@@ -1,0 +1,70 @@
+# SERPdeck
+
+A fast, multi-site dashboard for **Google Search Console** that runs entirely in your browser.
+No server, no database, no build step: just static files you can host on GitHub Pages.
+
+- **Dashboard**: totals across all properties, a daily chart against the previous period, biggest gains and drops, clicks by tag.
+- **Sites**: every property as a card or in a sortable table, with clicks, impressions, CTR, position, period-over-period change and sparklines. Search, tags, pins, CSV export.
+- **Site page**: toggle metrics on the chart, compare periods, and break down by query, page, country or device, with new and lost rows marked.
+- **Movers**: winners and losers by clicks, impressions or position.
+- **Alerts**: a drop rule (for example, clicks −30% over 7 days vs the 7 before); matching sites get a badge and a red outline.
+- **Inspect URL**: batch URL Inspection API checks, with the property detected from each URL.
+- **Ctrl/⌘ K** jumps to any site or page.
+
+It opens with demo data, so you can try everything before connecting Google.
+
+## How it works
+
+The browser signs in with Google Identity Services (OAuth, read-only scope `webmasters.readonly`) and calls the Search Console API directly.
+Daily data is cached in IndexedDB, so reloads are instant. Only missing days are fetched, and the last few days are refreshed every 6 hours, because Google revises them.
+Tags, pins and settings live in `localStorage`. Nothing leaves your browser except requests to Google.
+
+## Deploy on GitHub Pages
+
+1. Push this folder to a GitHub repository.
+2. Go to **Settings → Pages**, pick **Deploy from a branch**, then select `main` and `/ (root)`.
+3. Your site will be at `https://<user>.github.io/<repo>/`.
+
+## Connect Search Console (one-time)
+
+1. In Google Cloud, create a project and enable the **Google Search Console API**.
+2. Configure the **OAuth consent screen**: choose External and add yourself and your teammates as test users.
+3. Under **Credentials**, create an **OAuth client ID** of type **Web application**.
+4. Add **Authorized JavaScript origins**: `https://<user>.github.io` and, for local work, `http://localhost:8080`.
+5. Open SERPdeck, go to **Connect**, paste the client ID and sign in.
+
+To spare teammates from pasting the client ID, put it in `js/config.js`. A client ID is not a secret.
+
+## Run locally
+
+ES modules need an HTTP server (opening `file://` won't work):
+
+```bash
+python3 -m http.server 8080
+# open http://localhost:8080
+```
+
+## Project layout
+
+```
+index.html      shell: header, nav, overlays
+styles.css      all styles; light and dark follow the system
+js/app.js       state, views, routing, events
+js/gsc.js       OAuth + Search Console API client
+js/demo.js      deterministic demo data with the same shape as the API
+js/chart.js     SVG sparkline and interactive line chart
+js/store.js     localStorage / IndexedDB with fallbacks
+js/util.js      formatting and date helpers
+js/config.js    optional default OAuth client ID
+```
+
+## Limits worth knowing
+
+- Search Console keeps 16 months of data. Fresh days appear after about 2 days.
+- URL Inspection: 2,000 requests a day and 600 a minute per property.
+- Access tokens last one hour. After that, press **Reconnect**; cached data stays visible in the meantime.
+- With hundreds of properties, the first sync takes a while (4 parallel requests). Later syncs only fetch new days.
+
+## License
+
+MIT
