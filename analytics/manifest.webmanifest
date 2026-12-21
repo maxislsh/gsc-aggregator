@@ -1,0 +1,15 @@
+{
+  "name": "Pulsedeck",
+  "short_name": "Pulsedeck",
+  "description": "Google Analytics 4 dashboard for many properties, running in your browser.",
+  "start_url": "./#dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b171e",
+  "theme_color": "#11222b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

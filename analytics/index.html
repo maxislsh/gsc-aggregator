@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulsedeck</title>
+<meta name="description" content="Pulsedeck is a Google Analytics 4 dashboard for many properties at once that runs entirely in the browser: sessions, users, key events, revenue and engagement by channel, landing page, page, country, device and event.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#11222b">
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="styles.css?v=202612211347">
+<script>try{const t=JSON.parse(localStorage.getItem('pulsedeck:theme'));if(t&&t!=='system')document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#dashboard">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h4l3-8 4 15 3-9 2 2h4" stroke="var(--accent)"/></svg>
+      Pulsedeck
+    </a>
+    <nav id="nav">
+      <a href="#dashboard" data-r="dashboard">Dashboard</a>
+      <a href="#properties" data-r="properties">Properties</a>
+    </nav>
+    <div class="tools">
+      <select id="preset" class="hsel" aria-label="Date range"></select>
+      <select id="cmp" class="hsel" aria-label="Comparison"></select>
+      <select id="channel" class="hsel" aria-label="Channel"></select>
+      <select id="device" class="hsel" aria-label="Device"></select>
+      <button class="ghost icon" id="refresh" type="button" title="Refresh data" aria-label="Refresh data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+      <select id="lang" class="lang" aria-label="Language"></select>
+      <button class="ghost icon" id="theme" type="button"></button>
+      <a class="acct" id="acct" href="#connect">Demo data</a>
+    </div>
+  </div>
+  <div class="prog" id="prog"><i></i></div>
+  <span id="period" hidden></span>
+</header>
+<div id="banner"></div>
+<main id="view"><p class="muted">Loading…</p></main>
+<div class="overlay" id="dlg" hidden><div class="dialog" id="dlgBody" role="dialog"></div></div>
+<div id="toast" role="status"></div>
+<footer class="foot2"><a id="serp" href="../">SERPdeck: Search Console for many sites</a> · <a href="privacy.html">Privacy policy</a></footer>
+<script type="module" src="js/app.js?v=202612211347"></script>
+</body>
+</html>
