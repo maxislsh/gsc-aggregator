@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211043';
+import { setLocale } from './util.js?v=202612211045';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -172,8 +172,8 @@ const PATTERNS = [
   [/^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4}) (core|spam|Discover)( update)?$/,
     (l, m, y, k) => `${KIND[l][k]} ${MGEN[l][MONTHS.indexOf(m)]} ${y}`],
   [/^Clicks (up|down) ([\d.]+)% across (\d+) sites?$/, (l, d, p, n) => l === 'ru' ? `Клики ${d === 'up' ? 'выросли' : 'упали'} на ${p}% по ${n} ${pl(l, n, { ru: ['сайту', 'сайтам', 'сайтам'] })}` : `Кліки ${d === 'up' ? 'зросли' : 'впали'} на ${p}% по ${n} ${pl(l, n, { uk: ['сайту', 'сайтах', 'сайтах'] })}`],
-  [/^Clicks flat across (\d+) sites?$/, (l, n) => l === 'ru' ? `Клики без изменений по ${n} сайтам` : `Кліки без змін по ${n} сайтах`],
-  [/^([\d,]+) clicks across (\d+) sites?$/, (l, c, n) => l === 'ru' ? `${c} ${pl(l, c, W.click)} по ${n} сайтам` : `${c} ${pl(l, c, W.click)} по ${n} сайтах`],
+  [/^Clicks flat across (\d+) sites?$/, (l, n) => (l === 'ru' ? 'Клики без изменений по ' : 'Кліки без змін по ') + `${n} ${pl(l, n, { ru: ['сайту', 'сайтам', 'сайтам'], uk: ['сайту', 'сайтах', 'сайтах'] })}`],
+  [/^([\d,]+) clicks across (\d+) sites?$/, (l, c, n) => `${c} ${pl(l, c, W.click)} по ${n} ${pl(l, n, { ru: ['сайту', 'сайтам', 'сайтам'], uk: ['сайту', 'сайтах', 'сайтах'] })}`],
   [/^([\d,]+) clicks$/, (l, c) => `${c} ${pl(l, c, W.click)}`],
   [/^(\d+) sites?$/, (l, n) => `${n} ${pl(l, n, W.site)}`],
   [/^(\d+) sites? dropping$/, (l, n) => l === 'ru' ? `${n} ${pl(l, n, W.site)} падают` : `${n} ${pl(l, n, W.site)} падають`],

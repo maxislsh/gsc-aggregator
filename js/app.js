@@ -1,11 +1,11 @@
-import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js?v=202612211043';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211043';
-import { demoProvider } from './demo.js?v=202612211043';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211043';
-import { UPDATES } from './updates.js?v=202612211043';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211043';
-import { spark, drawChart } from './chart.js?v=202612211043';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612211043';
+import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js?v=202612211045';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211045';
+import { demoProvider } from './demo.js?v=202612211045';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211045';
+import { UPDATES } from './updates.js?v=202612211045';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211045';
+import { spark, drawChart } from './chart.js?v=202612211045';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612211045';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
