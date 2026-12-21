@@ -766,6 +766,18 @@ $('palQ').addEventListener('keydown', e => {
 });
 $('openPal').addEventListener('click', openPal);
 $('refresh').addEventListener('click', () => { bdCache.clear(); S.detail.rows = null; sync({ force: true }); });
+// Theme: follow the system, or force light or dark. Saved per browser.
+const THEMES = { auto: ['System theme', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'],
+  light: ['Light theme', '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+  dark: ['Dark theme', '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'] };
+function setTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  LS.set('theme', t === 'auto' ? null : t);
+  const [label, icon] = THEMES[t], b = $('theme');
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`; b.title = label + ' (click to switch)'; b.setAttribute('aria-label', label + ', click to switch');
+  render();
+}
+$('theme').addEventListener('click', () => { const order = ['auto', 'light', 'dark'], cur = document.documentElement.dataset.theme || 'auto'; setTheme(order[(order.indexOf(cur) + 1) % 3]); });
 $('openDP').addEventListener('click', () => $('dp').hidden ? openDP() : closeDP());
 document.addEventListener('pointerdown', e => { if (DP && !e.target.closest('#dp, #openDP')) closeDP(); });
 addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -780,6 +792,7 @@ function boot(saved = {}) {
   if (S.range.preset !== 'custom' && !PERIODS.some(p => p[0] === S.range.preset)) S.range = { preset: 28, start: '', end: '' };
   if (!CMPS.some(c => c[0] === S.cmp.mode)) S.cmp = { mode: 'prev', start: '', end: '' };
   updatePeriodBtn();
+  { const t = document.documentElement.dataset.theme || 'auto'; const [label, icon] = THEMES[t]; $('theme').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`; $('theme').title = label + ' (click to switch)'; $('theme').setAttribute('aria-label', label + ', click to switch'); }
   loadPrefs();
   render();
   if (S.mode === 'gsc' && !hasToken()) { S.needAuth = true; sync({ offline: true }); }
