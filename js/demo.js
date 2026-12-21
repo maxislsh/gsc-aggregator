@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse } from './util.js?v=202612211055';
+import { addDays, today, parse } from './util.js?v=202612211056';
 
 function rng(seed) {
   let a = seed >>> 0;

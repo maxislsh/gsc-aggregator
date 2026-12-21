@@ -14,4 +14,11 @@ export const UPDATES = [
   { name: "March 2026 spam update", kind: 'spam', start: '2026-03-24', end: '2026-03-25' },
   { name: "February 2026 Discover update", kind: 'other', start: '2026-02-05', end: '2026-02-27' },
   { name: "December 2025 core update", kind: 'core', start: '2025-12-11', end: '2025-12-29' },
+  { name: "August 2025 spam update", kind: 'spam', start: '2025-08-26', end: '2025-09-22' },
+  { name: "June 2025 core update", kind: 'core', start: '2025-06-30', end: '2025-07-17' },
+  { name: "March 2025 core update", kind: 'core', start: '2025-03-13', end: '2025-03-27' },
+  { name: "December 2024 spam update", kind: 'spam', start: '2024-12-19', end: '2024-12-26' },
+  { name: "December 2024 core update", kind: 'core', start: '2024-12-12', end: '2024-12-18' },
+  { name: "November 2024 core update", kind: 'core', start: '2024-11-11', end: '2024-12-05' },
+  { name: "August 2024 core update", kind: 'core', start: '2024-08-15', end: '2024-09-03' },
 ];

@@ -22,6 +22,12 @@ const list = incidents
   .sort((a, b) => b.start.localeCompare(a.start));
 if (!list.length) throw new Error('No ranking updates found; the feed format may have changed.');
 
+// The feed only covers roughly the last year, so keep older entries already in the file.
+const { UPDATES: known = [] } = await import(FILE.href + '?t=' + Date.now()).catch(() => ({}));
+const names = new Set(list.map(u => u.name));
+for (const u of known) if (!names.has(u.name) && u.start >= SINCE) list.push(u);
+list.sort((a, b) => b.start.localeCompare(a.start));
+
 const body = list.map(u => `  { name: ${JSON.stringify(u.name)}, kind: '${u.kind}', start: '${u.start}', end: ${u.end ? `'${u.end}'` : 'null'} },`).join('\n');
 const out = `// Confirmed Google Search ranking updates, from the Google Search Status Dashboard:
 // https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history
