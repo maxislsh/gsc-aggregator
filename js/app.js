@@ -1,11 +1,11 @@
-import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
-import { LS, idbGet, idbSet, idbClear } from './store.js';
-import { demoProvider } from './demo.js';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js';
-import { UPDATES } from './updates.js';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js';
-import { spark, drawChart } from './chart.js';
-import { DEFAULT_CLIENT_ID } from './config.js';
+import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js?v=202612211043';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211043';
+import { demoProvider } from './demo.js?v=202612211043';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211043';
+import { UPDATES } from './updates.js?v=202612211043';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211043';
+import { spark, drawChart } from './chart.js?v=202612211043';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612211043';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -279,7 +279,7 @@ function vDash() {
   const toDays = a => a.map(v => ({ c: v.c, i: v.i, p: v.i ? v.pw / v.i : 0 }));
   const cd = toDays(cur), pd = toDays(prev), A = agg(cd), B = agg(pd);
   const ch = change(A.clicks, B.clicks);
-  const title = !sp.has ? `${fmt.int(A.clicks)} clicks across ${list.length} sites` : ch == null || Math.abs(ch) < 0.0005 ? `Clicks flat across ${list.length} sites` : `Clicks ${ch > 0 ? 'up' : 'down'} ${Math.abs(ch * 100).toFixed(1)}% across ${list.length} sites`;
+  const title = !sp.has ? `${fmt.int(A.clicks)} clicks across ${list.length} site${list.length === 1 ? '' : 's'}` : ch == null || Math.abs(ch) < 0.0005 ? `Clicks flat across ${list.length} site${list.length === 1 ? '' : 's'}` : `Clicks ${ch > 0 ? 'up' : 'down'} ${Math.abs(ch * 100).toFixed(1)}% across ${list.length} site${list.length === 1 ? '' : 's'}`;
   const gains = moves.filter(m => m.d > 0).sort((a, b) => b.d - a.d).slice(0, 6);
   const drops = moves.filter(m => m.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
   const max = Math.max(1, ...gains.map(m => m.d), ...drops.map(m => -m.d));
@@ -312,7 +312,7 @@ function vDash() {
     <div class="panel"><h2>Biggest drops</h2><div class="bars">${drops.map(row).join('') || '<p class="muted">No site dropped this period.</p>'}</div></div>
   </div>` : ''}
   <div class="panel" style="margin-top:16px"><h2>Clicks by tag</h2><div class="bars">${tagRows.map(([t, o]) => `<button class="br" style="background:none;border-left:0;border-right:0;border-top:0;width:100%;cursor:pointer;text-align:left" data-a="tag" data-t="${t === 'Untagged' ? '' : esc(t)}">
-    <span class="nm">${tagHtml(t)}<span class="muted" style="font-weight:600">${o.n} sites</span></span>
+    <span class="nm">${tagHtml(t)}<span class="muted" style="font-weight:600">${o.n} site${o.n === 1 ? '' : 's'}</span></span>
     <span class="track"><i style="left:0;width:${o.c / tmax * 100}%;background:hsl(${hue(t)} 60% 50%)"></i></span>
     <span class="val"><b>${fmt.compact(o.c)}</b> ${delta(o.c, o.p, 'rel')}</span></button>`).join('')}</div></div>`;
 }

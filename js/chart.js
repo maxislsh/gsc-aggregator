@@ -1,7 +1,7 @@
 // Hand-rolled SVG charts: a sparkline and an interactive line chart.
 // Each series gets its own scale (as in Search Console); the tooltip shows real values.
-import { esc, shortDate, longDate } from './util.js';
-import { tr } from './i18n.js';
+import { esc, shortDate, longDate } from './util.js?v=202612211043';
+import { tr } from './i18n.js?v=202612211043';
 
 const clean = v => v.filter(x => x != null && isFinite(x));
 
