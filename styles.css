@@ -247,3 +247,28 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
   .chips .chip{flex-shrink:0}
   h1{font-size:26px}
 }
+/* tracked queries, page groups, map, export, bulk inspection */
+nav b.n2{background:var(--panel2);color:var(--mute)}
+.star{border:0;background:none;padding:0;width:18px;height:18px;margin-right:6px;vertical-align:-3px;cursor:pointer;color:var(--line);opacity:.9}
+.star svg{width:16px;height:16px}.star:hover{color:var(--accent)}.star.on{color:var(--accent)}
+tr:not(:hover) .star:not(.on){opacity:.35}
+.hintr{justify-content:space-between;align-items:flex-start;margin-bottom:6px}.hintr .hint{flex:1;min-width:240px;margin:0}
+.track.mini{display:inline-block;width:80px;height:8px;vertical-align:middle}
+.groupf{display:grid;gap:8px}.groupf>.row:not(:last-child){flex-wrap:nowrap}
+.groupf input{flex:1;min-width:0;min-height:40px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.groupf input[name=gr]{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.search.bad,input.bad{border-color:var(--down)!important;outline-color:var(--down)}
+.seg.sm button{min-height:32px;padding:0 10px;font-size:13px}
+.expb{gap:6px}
+.mapbox{margin-bottom:14px}
+.map{position:relative;max-width:920px;margin:0 auto}.map svg{width:100%;height:auto;display:block}
+.map path{fill:var(--panel2);stroke:var(--panel);stroke-width:.6;transition:opacity .1s}
+.map path.hl{stroke:var(--ink);stroke-width:1.2}
+.map .tip{min-width:170px}
+.mapl{display:flex;gap:16px;font-size:12px;color:var(--mute);justify-content:flex-end;margin-top:6px}
+.mapl i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.mapl .grad{display:inline-flex;align-items:center;gap:8px}.mapl .grad i{width:120px;height:8px;margin:0;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 18%,var(--panel2)),var(--c))}
+.pbar{height:6px;border-radius:9px;background:var(--panel2);overflow:hidden}.pbar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.wr.on td{background:var(--panel2)}
+tr.sub .chartbox{margin:6px 0}
+@media (max-width:700px){.track.mini{width:50px}.mapl{justify-content:flex-start}}

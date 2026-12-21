@@ -4,11 +4,16 @@ A fast, multi-site dashboard for **Google Search Console** that runs entirely in
 No server, no database, no build step: just static files you can host on GitHub Pages.
 
 - **Date range picker**: presets from the last day to 16 months, or any dates on a calendar. Compare with the previous period, the same period last year, a custom range, or nothing.
-- **Filters**: search type (web, image, video, news, Discover, Google News), country, device and page URL, applied everywhere.
+- **Filters**: search type (web, image, video, news, Discover, Google News), country, device, page URL and query, applied everywhere. Text fields and search boxes take plain text, `/regex/`, or `!` to exclude.
 - **Google updates on charts**: confirmed core and spam updates are shaded on every chart (list in `js/updates.js`).
 - **Indexing**: sitemap status, submitted URLs, errors, warnings and when Google last read them, for every site.
 - **Languages**: English, Ukrainian and Russian (`js/i18n.js`). Light, dark or system theme.
 - **Insights on each site**: queries almost in the top 3, queries with unusually low CTR, keyword cannibalization and pages losing clicks week after week.
+- **Page groups**: group pages by your own URL rules (or by first folder automatically) and see clicks, share and change per section; one click shows a section on all charts.
+- **New and lost queries** between the two compared periods.
+- **Tracked queries**: star any query to follow its position day by day on one page.
+- **World map** of clicks, impressions or click change on the Countries tab.
+- **Excel and CSV export** from every table and chart (a real .xlsx, built in the browser).
 - **Brand vs non-brand** split per site, from your own brand words or a regex.
 - **Notes** on charts for your own changes, next to Google updates.
 - **Settings backup**: export and import tags, pins, notes, brands and rules as one JSON file.
@@ -19,7 +24,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Site page**: toggle metrics on the chart, compare periods, and break down by query, page, country or device, with new and lost rows marked.
 - **Movers**: winners and losers by clicks, impressions or position.
 - **Alerts**: a drop rule (for example, clicks −30% over 7 days vs the 7 before); matching sites get a badge and a red outline.
-- **Inspect URL**: batch URL Inspection API checks, with the property detected from each URL.
+- **Inspect URL**: up to 2,000 URLs at a time, or the top pages of a property; results grouped by coverage state, kept in the browser, exportable, with a daily quota counter.
 - **Ctrl/⌘ K** jumps to any site or page.
 
 It opens with demo data, so you can try everything before connecting Google.
@@ -75,6 +80,8 @@ js/config.js    optional default OAuth client ID
 - URL Inspection: 2,000 requests a day and 600 a minute per property.
 - Access tokens last one hour. After that, press **Reconnect**; cached data stays visible in the meantime.
 - With hundreds of properties, the first sync takes a while (4 parallel requests). Later syncs only fetch new days.
+
+World map outlines: Natural Earth via `world-atlas` (public domain).
 
 ## License
 

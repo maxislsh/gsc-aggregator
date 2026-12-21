@@ -1,7 +1,7 @@
 // Hand-rolled SVG charts: a sparkline and an interactive line chart.
 // Each series gets its own scale (as in Search Console); the tooltip shows real values.
-import { esc, shortDate, longDate } from './util.js?v=202612211056';
-import { tr } from './i18n.js?v=202612211056';
+import { esc, shortDate, longDate } from './util.js?v=202612211236';
+import { tr } from './i18n.js?v=202612211236';
 
 const clean = v => v.filter(x => x != null && isFinite(x));
 
@@ -20,8 +20,9 @@ export function spark(series, w = 300, h = 56) {
   const body = series.map(s => {
     const n = s.values.length;
     if (n < 2) return '';
-    const hi = Math.max(...clean(s.values), 1);
-    const x = i => (i / (n - 1)) * w, y = v => h - 2 - (v / hi) * (h - 8);
+    const vals = clean(s.values), hi = Math.max(...vals, 1), lo = Math.min(...vals);
+    // invert: lower is better (position), so it is drawn at the top.
+    const x = i => (i / (n - 1)) * w, y = s.invert ? v => 4 + ((v - lo) / (hi - lo || 1)) * (h - 8) : v => h - 2 - (v / hi) * (h - 8);
     const d = pathOf(s.values, x, y);
     return (s.fill ? `<path class="area" d="${d}L${w},${h}L0,${h}Z" fill="${s.color}"/>` : '') +
       `<path d="${d}" stroke="${s.color}"/>`;

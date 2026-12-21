@@ -72,12 +72,23 @@ async function api(url, body, tries = 0) {
   return r.json();
 }
 
-// f: { type, country, device, page } from the filter bar. Empty fields mean no filter.
-function withFilter(body, f = {}) {
-  const filters = [];
+// Text filters accept the same syntax as the search boxes: text, /regex/, and ! to exclude.
+// Search Console regex is RE2 and case-sensitive, so (?i) is added.
+export function textFilter(dimension, v) {
+  v = String(v || '').trim();
+  const neg = v[0] === '!';
+  if (neg) v = v.slice(1).trim();
+  const m = /^\/(.+)\/[a-z]*$/.exec(v);
+  if (m) return { dimension, operator: neg ? 'excludingRegex' : 'includingRegex', expression: '(?i)' + m[1] };
+  return { dimension, operator: neg ? 'notContains' : 'contains', expression: v };
+}
+// f: { type, country, device, page, query } from the filter bar. Empty fields mean no filter.
+function withFilter(body, f = {}, extra = []) {
+  const filters = [...extra];
   if (f.country) filters.push({ dimension: 'country', operator: 'equals', expression: f.country.toLowerCase() });
   if (f.device) filters.push({ dimension: 'device', operator: 'equals', expression: f.device });
-  if (f.page) filters.push({ dimension: 'page', operator: 'contains', expression: f.page });
+  if (f.page) filters.push(textFilter('page', f.page));
+  if (f.query) filters.push(textFilter('query', f.query));
   return { ...body, type: f.type || 'web', ...(filters.length ? { dimensionFilterGroups: [{ groupType: 'and', filters }] } : {}) };
 }
 const sa = (site, body) => api(`${WM}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, body).then(j => j.rows || []);
@@ -98,6 +109,11 @@ export function gscProvider() {
     async breakdown(site, dim, start, end, f, limit = 1000) {
       const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: [dim], rowLimit: limit }, f));
       return rows.map(r => ({ key: r.keys[0], c: r.clicks, i: r.impressions, ctr: r.ctr, p: r.position }));
+    },
+    // One query, day by day: for tracked queries.
+    async queryDaily(site, q, start, end, f) {
+      const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['date'], rowLimit: 1000 }, f, [{ dimension: 'query', operator: 'equals', expression: q }]));
+      return rows.map(r => ({ date: r.keys[0], c: r.clicks, i: r.impressions, p: r.position }));
     },
     // Query and page together: for cannibalization.
     async pairs(site, start, end, f) {

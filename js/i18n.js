@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211056';
+import { setLocale } from './util.js?v=202612211236';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -242,6 +242,66 @@ const D = {
   },
 };
 
+// Added with tracked queries, page groups, the world map, Excel export and bulk inspection.
+Object.assign(D.ru, {
+  'Tracked': 'Отслеживание', 'Tracked queries': 'Отслеживаемые запросы', 'Page groups': 'Группы страниц', 'New & lost': 'Новые и потерянные',
+  'Quick filter': 'Быстрый фильтр', 'Questions': 'Вопросы', 'Long tail, 4+ words': 'Длинный хвост, 4+ слова', 'Brand only': 'Только бренд', 'Without brand': 'Без бренда', 'With numbers': 'С цифрами',
+  'Copy': 'Копировать', 'Daily data as Excel': 'Данные по дням в Excel', 'Daily data as CSV': 'Данные по дням в CSV', 'Click change': 'Изменение кликов',
+  'Hover a country for numbers': 'Наведите на страну, чтобы увидеть цифры', 'World map': 'Карта мира', 'Fewer clicks': 'Меньше кликов', 'More clicks': 'Больше кликов', 'No data': 'Нет данных',
+  'Map could not load.': 'Карта не загрузилась.', 'Stop tracking': 'Не отслеживать', 'Track this query': 'Отслеживать запрос', 'Query tracked. See it under Tracked.': 'Запрос добавлен. Он в разделе «Отслеживание».',
+  'Impr. before': 'Показы до', 'Clicks before': 'Клики до', 'Edit groups': 'Изменить группы', 'Group': 'Группа', 'Share of clicks': 'Доля кликов', 'Chart': 'График', 'Other pages': 'Остальные страницы',
+  'Queries that appear in only one of the two periods, among the top 5,000 Google returns. Rare queries come and go, so look at the ones with real volume.': 'Запросы, которые есть только в одном из двух периодов, среди 5 000 запросов, которые отдаёт Google. Редкие запросы то появляются, то пропадают, так что смотрите на те, у которых есть объём.',
+  'Pages are grouped by your rules, first match wins. Groups apply to every site.': 'Страницы сгруппированы по вашим правилам, срабатывает первое подходящее. Группы общие для всех сайтов.',
+  'No groups yet, so pages are grouped by their first folder. Add your own rules to group by section.': 'Своих групп пока нет, поэтому страницы сгруппированы по первой папке в URL. Добавьте правила, чтобы группировать по разделам.',
+  'This tab compares two periods. Pick a comparison in the date menu.': 'Эта вкладка сравнивает два периода. Выберите сравнение в меню дат.',
+  'Nothing found for this period.': 'За этот период ничего не найдено.',
+  'Each rule is matched against the page path, like': 'Правило проверяется по пути страницы, например', '. Plain text matches anywhere in the path,': '. Обычный текст ищется в любом месте пути,',
+  'is a regular expression, and': '— регулярное выражение, а', 'in front means “does not match”. The first matching group wins.': 'в начале означает «не подходит». Срабатывает первая подходящая группа.',
+  'Group name, e.g. Blog': 'Название группы, например Блог', 'Delete group': 'Удалить группу', 'Add group': 'Добавить группу', 'Use folders instead': 'Группировать по папкам', 'Save': 'Сохранить',
+  'Page URL': 'URL страницы', 'blog, /regex/ or !exclude': 'blog, /regex/ или !исключить', 'price, /цена|price/ or !brand': 'цена, /цена|price/ или !бренд',
+  'Text matches anywhere,': 'Текст ищется в любом месте,', 'is a regular expression,': '— регулярное выражение,',
+  'in front excludes. Filters apply to every site, chart and table. A query filter leaves out the rare queries Google hides, so totals get smaller.': 'в начале исключает. Фильтры действуют на все сайты, графики и таблицы. Фильтр по запросу не учитывает редкие запросы, которые Google скрывает, поэтому итоги становятся меньше.',
+  'Filter rows: text, /regex/, !exclude': 'Фильтр строк: текст, /regex/, !исключить',
+  'Follow the position of important queries day by day.': 'Следите за позициями важных запросов день за днём.', 'Query, exactly as people search it': 'Запрос, точно как его ищут люди', 'Track': 'Отслеживать',
+  'Position by day': 'Позиция по дням', 'Last day': 'Последний день', 'No impressions': 'Нет показов',
+  "Nothing tracked yet. Click the star next to a query in any site's Queries tab, or add one above.": 'Пока ничего не отслеживается. Нажмите звёздочку у запроса на вкладке «Запросы» любого сайта или добавьте запрос выше.',
+  'Position is the average for the period, weighted by impressions. Days without impressions are gaps. Click a row for the full chart.': 'Позиция средняя за период, с учётом показов. Дни без показов идут разрывами. Нажмите на строку, чтобы открыть график.',
+  'Choose a site and type a query': 'Выберите сайт и введите запрос', 'Nothing to export': 'Нечего выгружать',
+  'Paste up to 2,000 URLs, one per line, or load the top pages of a property. Google allows 2,000 inspections a day per property.': 'Вставьте до 2 000 URL, по одному в строке, или загрузите топ страниц ресурса. Google разрешает 2 000 проверок в день на ресурс.',
+  'Load top pages': 'Загрузить топ страниц', 'Choose a property first': 'Сначала выберите ресурс', 'Stop': 'Остановить', 'Waiting': 'В очереди', 'Daily quota reached': 'Дневной лимит исчерпан', 'Stopped': 'Остановлено',
+  'Google’s daily inspection limit was reached. The rest can be checked tomorrow.': 'Дневной лимит проверок Google исчерпан. Остальное можно проверить завтра.',
+  'How many pages': 'Сколько страниц', 'Unknown': 'Неизвестно',
+});
+Object.assign(D.uk, {
+  'Tracked': 'Відстеження', 'Tracked queries': 'Відстежувані запити', 'Page groups': 'Групи сторінок', 'New & lost': 'Нові та втрачені',
+  'Quick filter': 'Швидкий фільтр', 'Questions': 'Запитання', 'Long tail, 4+ words': 'Довгий хвіст, 4+ слова', 'Brand only': 'Лише бренд', 'Without brand': 'Без бренду', 'With numbers': 'З цифрами',
+  'Copy': 'Копіювати', 'Daily data as Excel': 'Дані по днях в Excel', 'Daily data as CSV': 'Дані по днях у CSV', 'Click change': 'Зміна кліків',
+  'Hover a country for numbers': 'Наведіть на країну, щоб побачити цифри', 'World map': 'Карта світу', 'Fewer clicks': 'Менше кліків', 'More clicks': 'Більше кліків', 'No data': 'Немає даних',
+  'Map could not load.': 'Карта не завантажилася.', 'Stop tracking': 'Не відстежувати', 'Track this query': 'Відстежувати запит', 'Query tracked. See it under Tracked.': 'Запит додано. Він у розділі «Відстеження».',
+  'Impr. before': 'Покази до', 'Clicks before': 'Кліки до', 'Edit groups': 'Змінити групи', 'Group': 'Група', 'Share of clicks': 'Частка кліків', 'Chart': 'Графік', 'Other pages': 'Інші сторінки',
+  'Queries that appear in only one of the two periods, among the top 5,000 Google returns. Rare queries come and go, so look at the ones with real volume.': 'Запити, які є лише в одному з двох періодів, серед 5 000 запитів, які віддає Google. Рідкісні запити то з’являються, то зникають, тож дивіться на ті, що мають обсяг.',
+  'Pages are grouped by your rules, first match wins. Groups apply to every site.': 'Сторінки згруповано за вашими правилами, спрацьовує перше відповідне. Групи спільні для всіх сайтів.',
+  'No groups yet, so pages are grouped by their first folder. Add your own rules to group by section.': 'Своїх груп поки немає, тому сторінки згруповано за першою папкою в URL. Додайте правила, щоб групувати за розділами.',
+  'This tab compares two periods. Pick a comparison in the date menu.': 'Ця вкладка порівнює два періоди. Виберіть порівняння в меню дат.',
+  'Nothing found for this period.': 'За цей період нічого не знайдено.',
+  'Each rule is matched against the page path, like': 'Правило перевіряється за шляхом сторінки, наприклад', '. Plain text matches anywhere in the path,': '. Звичайний текст шукається в будь-якому місці шляху,',
+  'is a regular expression, and': '— регулярний вираз, а', 'in front means “does not match”. The first matching group wins.': 'на початку означає «не підходить». Спрацьовує перша відповідна група.',
+  'Group name, e.g. Blog': 'Назва групи, наприклад Блог', 'Delete group': 'Видалити групу', 'Add group': 'Додати групу', 'Use folders instead': 'Групувати за папками', 'Save': 'Зберегти',
+  'Page URL': 'URL сторінки', 'blog, /regex/ or !exclude': 'blog, /regex/ або !виключити', 'price, /цена|price/ or !brand': 'ціна, /ціна|price/ або !бренд',
+  'Text matches anywhere,': 'Текст шукається в будь-якому місці,', 'is a regular expression,': '— регулярний вираз,',
+  'in front excludes. Filters apply to every site, chart and table. A query filter leaves out the rare queries Google hides, so totals get smaller.': 'на початку виключає. Фільтри діють на всі сайти, графіки й таблиці. Фільтр за запитом не враховує рідкісні запити, які Google приховує, тому підсумки менші.',
+  'Filter rows: text, /regex/, !exclude': 'Фільтр рядків: текст, /regex/, !виключити',
+  'Follow the position of important queries day by day.': 'Стежте за позиціями важливих запитів день за днем.', 'Query, exactly as people search it': 'Запит, точно як його шукають люди', 'Track': 'Відстежувати',
+  'Position by day': 'Позиція по днях', 'Last day': 'Останній день', 'No impressions': 'Немає показів',
+  "Nothing tracked yet. Click the star next to a query in any site's Queries tab, or add one above.": 'Поки нічого не відстежується. Натисніть зірочку біля запиту на вкладці «Запити» будь-якого сайту або додайте запит вище.',
+  'Position is the average for the period, weighted by impressions. Days without impressions are gaps. Click a row for the full chart.': 'Позиція середня за період, з урахуванням показів. Дні без показів ідуть розривами. Натисніть на рядок, щоб відкрити графік.',
+  'Choose a site and type a query': 'Виберіть сайт і введіть запит', 'Nothing to export': 'Немає що вивантажувати',
+  'Paste up to 2,000 URLs, one per line, or load the top pages of a property. Google allows 2,000 inspections a day per property.': 'Вставте до 2 000 URL, по одному в рядку, або завантажте топ сторінок ресурсу. Google дозволяє 2 000 перевірок на день для ресурсу.',
+  'Load top pages': 'Завантажити топ сторінок', 'Choose a property first': 'Спершу виберіть ресурс', 'Stop': 'Зупинити', 'Waiting': 'У черзі', 'Daily quota reached': 'Денний ліміт вичерпано', 'Stopped': 'Зупинено',
+  'Google’s daily inspection limit was reached. The rest can be checked tomorrow.': 'Денний ліміт перевірок Google вичерпано. Решту можна перевірити завтра.',
+  'How many pages': 'Скільки сторінок', 'Unknown': 'Невідомо',
+});
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MGEN = {
   ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
@@ -292,6 +352,13 @@ const PATTERNS = [
   [/^vs (.+)$/, (l, x) => (l === 'ru' ? 'против ' : 'проти ') + x],
   [/^Open (.+)$/, (l, s) => (l === 'ru' ? 'Открыть ' : 'Відкрити ') + s],
   [/^Reconnect Google to inspect URLs: (.+)$/, (l, e) => (l === 'ru' ? 'Переподключите Google, чтобы проверять URL: ' : 'Перепідключіть Google, щоб перевіряти URL: ') + tr(e)],
+  [/^Used today: ([\d,]+) of 2,000$/, (l, n) => l === 'ru' ? `Сегодня использовано: ${n} из 2 000` : `Сьогодні використано: ${n} з 2 000`],
+  [/^Inspect ([\d,]+) URLs$/, (l, n) => (l === 'ru' ? 'Проверить ' : 'Перевірити ') + n + ' URL'],
+  [/^([\d,]+) pages loaded, sorted by clicks$/, (l, n) => l === 'ru' ? `Загружено страниц: ${n}, по убыванию кликов` : `Завантажено сторінок: ${n}, за спаданням кліків`],
+  [/^Rule for “(.+)” is not a valid regular expression$/, (l, n) => l === 'ru' ? `Правило для «${n}» — некорректное регулярное выражение` : `Правило для «${n}» — некоректний регулярний вираз`],
+  [/^Not a valid regular expression: (.+)$/, (l, e) => (l === 'ru' ? 'Некорректное регулярное выражение: ' : 'Некоректний регулярний вираз: ') + e],
+  [/^Showing only “(.+)”\. Clear it in Filters\.$/, (l, n) => l === 'ru' ? `Показано только «${n}». Сбросить можно в фильтрах.` : `Показано лише «${n}». Скинути можна у фільтрах.`],
+
 ];
 
 // Translate one string. Leading and trailing spaces are kept.

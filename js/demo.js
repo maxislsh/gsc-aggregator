@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse } from './util.js?v=202612211056';
+import { addDays, today, parse, matcher } from './util.js?v=202612211236';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -89,6 +89,7 @@ function share(site, f = {}) {
   if (f.device) k *= { MOBILE: 0.62, DESKTOP: 0.34, TABLET: 0.04 }[f.device] ?? 0.3;
   if (f.country) k *= 0.15 + rng(hash(site + f.country))() * 0.5;
   if (f.page) k *= 0.05 + rng(hash(site + f.page))() * 0.3;
+  if (f.query) k *= 0.03 + rng(hash(site + f.query))() * 0.25;
   return k;
 }
 
@@ -112,6 +113,8 @@ export function demoProvider() {
       const k = share(site, f);
       const days = get(site).filter(x => x.date >= a && x.date <= b).map(x => ({ ...x, c: Math.round(x.c * k) }));
       const total = days.reduce((s, x) => s + x.c, 0);
+      // Some keys skip a period, so new and lost queries show up between periods.
+      const pass = dim === 'query' ? matcher(f?.query) : dim === 'page' ? matcher(f?.page) : () => true;
       const keys = keysFor(site, tagOf.get(site), dim), r = rng(hash(site + dim + a));
       const fixed = rng(hash(site + dim + 'fixed'));
       const meta = keys.map(() => ({ ctr: 0.01 + fixed() * 0.12, pos: 1 + fixed() * 30 }));
@@ -120,8 +123,22 @@ export function demoProvider() {
       return keys.map((key, j) => {
         const c = Math.round(total * w[j] / sw);
         const i = Math.round(c / (meta[j].ctr * (0.8 + r() * 0.4)) + r() * 40);
-        return { key, c, i, ctr: i ? c / i : 0, p: +(meta[j].pos * (0.85 + r() * 0.3)).toFixed(1) };
-      }).filter(x => x.i > 0);
+        const gone = j > 3 && (dim === 'query' || dim === 'page') && rng(hash(site + key + a))() < 0.08;
+        return { key, c, i: gone ? 0 : i, ctr: i ? c / i : 0, p: +(meta[j].pos * (0.85 + r() * 0.3)).toFixed(1) };
+      }).filter(x => x.i > 0 && pass(x.key));
+    },
+    async queryDaily(site, q, a, b, f) {
+      await sleep(60 + Math.random() * 120);
+      const r = rng(hash(site + q)), k = share(site, f) * (0.02 + r() * 0.12), pos0 = 1.5 + r() * 18, drift = (r() - 0.5) * 6;
+      const all = get(site), n = all.length;
+      return all.map((x, j) => {
+        if (x.date < a || x.date > b) return null;
+        const t = j / n, rr = rng(hash(q + x.date))();
+        const i = Math.round(x.i * k * (0.7 + rr * 0.6));
+        if (!i) return null;
+        const p = Math.max(1, pos0 + drift * t + (rr - 0.5) * 2.2);
+        return { date: x.date, c: Math.min(i, Math.round(i * 0.3 / p * (0.7 + rr * 0.6))), i, p: +p.toFixed(1) };
+      }).filter(Boolean);
     },
     async pairs(site, a, b, f) {
       const q = await this.breakdown(site, 'query', a, b, f), pages = keysFor(site, tagOf.get(site), 'page');
