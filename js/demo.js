@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse, matcher } from './util.js?v=202612211255';
+import { addDays, today, parse, matcher } from './util.js?v=202612211322';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -39,6 +39,7 @@ const MODS = ['', 'near me', 'cost', 'price', 'best', 'reviews', 'how to choose'
 const COUNTRIES = ['usa', 'ukr', 'ita', 'gbr', 'deu', 'pol', 'can', 'fra', 'esp', 'nld', 'aus', 'ind'];
 
 const DAYS = 500;
+const AI_START = '2026-05-18';
 
 function genSeries(site, end) {
   const r = rng(hash(site));
@@ -139,6 +140,22 @@ export function demoProvider() {
         const p = Math.max(1, pos0 + drift * t + (rr - 0.5) * 2.2);
         return { date: x.date, c: Math.min(i, Math.round(i * 0.3 / p * (0.7 + rr * 0.6))), i, p: +p.toFixed(1) };
       }).filter(Boolean);
+    },
+    async aiDaily(site, a, b, f) {
+      await sleep(30 + Math.random() * 60);
+      const r = rng(hash(site + 'ai')), aiShare = 0.04 + r() * 0.22, ctr = 0.004 + r() * 0.03, k = share(site, f);
+      return get(site).filter(x => x.date >= a && x.date <= b && x.date >= AI_START).map(x => {
+        const rr = rng(hash(site + x.date + 'ai'))(), grow = 1 + (parse(x.date) - parse(AI_START)) / 864e5 / 300;
+        const i = Math.round(x.i * k * aiShare * grow * (0.8 + rr * 0.4));
+        return { date: x.date, c: Math.round(i * ctr * (0.7 + rr * 0.6)), i };
+      });
+    },
+    async aiBreakdown(site, dim, a, b, f) {
+      const days = await this.aiDaily(site, a, b, f), keys = keysFor(site, tagOf.get(site), dim), r = rng(hash(site + dim + 'ai' + a));
+      const ti = days.reduce((s, x) => s + x.i, 0), tc = days.reduce((s, x) => s + x.c, 0);
+      const w = keys.map((_, j) => (1 / (j + 1) ** 1.1) * (r() < 0.3 ? 0 : 0.5 + r()));
+      const sw = w.reduce((s, x) => s + x, 0) || 1;
+      return keys.map((key, j) => { const i = Math.round(ti * w[j] / sw), c = Math.round(tc * w[j] / sw * (0.5 + r())); return { key, c, i, ctr: i ? c / i : 0 }; }).filter(x => x.i > 0);
     },
     async pairs(site, a, b, f) {
       const q = await this.breakdown(site, 'query', a, b, f), pages = keysFor(site, tagOf.get(site), 'page');

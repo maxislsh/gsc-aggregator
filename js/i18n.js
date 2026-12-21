@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211255';
+import { setLocale } from './util.js?v=202612211322';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -323,6 +323,63 @@ Object.assign(D.uk, {
   'That day': 'Цього дня', 'Usual': 'Зазвичай', 'Change': 'Зміна', 'No single row stands out.': 'Жоден рядок помітно не виділяється.', 'Query': 'Запит', 'Page': 'Сторінка', 'Country': 'Країна',
 });
 
+Object.assign(D.ru, {
+  "Snippets": "Сниппеты",
+  "AI": "AI",
+  "AI in Search": "AI в поиске",
+  "AI Overviews and AI Mode": "AI Overviews и AI Mode",
+  "Pages in the top 10 that get far fewer clicks than usual for their positions, with the queries they show for. Rewrite the title and description for those queries; check if a rich result or an AI answer takes the clicks.": "Страницы в топ-10, которые получают намного меньше кликов, чем обычно для их позиций, и запросы, по которым они показываются. Перепишите title и description под эти запросы и проверьте, не забирает ли клики расширенный сниппет или AI-ответ.",
+  "Google hides the queries for this page.": "Google скрывает запросы для этой страницы.",
+  "Pages shown in AI Overviews and AI Mode. Google reports these since 18 May 2026, without queries or positions. They are already part of the normal totals; the share is the part of the page’s impressions that came from AI.": "Страницы, показанные в AI Overviews и AI Mode. Google отдаёт эти данные с 18 мая 2026 года, без запросов и позиций. Они уже входят в обычные итоги; доля показывает, какая часть показов страницы пришлась на AI.",
+  "Google reports AI data only for the Web and Discover search types. Change the search type in Filters.": "Google отдаёт AI-данные только для типов поиска «Веб» и Discover. Поменяйте тип поиска в фильтрах.",
+  "Google reports AI data only for the Web and Discover search types.": "Google отдаёт AI-данные только для типов поиска «Веб» и Discover.",
+  "All sites": "Все сайты",
+  "AI clicks": "AI-клики",
+  "AI impr.": "AI-показы",
+  "AI impressions": "AI-показы",
+  "Δ impr.": "Δ показов",
+  "AI CTR": "AI CTR",
+  "Share of impr.": "Доля показов",
+  "Share of impressions": "Доля показов",
+  "Clicks and impressions from AI Overviews and AI Mode, as Google reports them since 18 May 2026. Google gives no queries and no positions for AI. These numbers are already part of the normal totals; the share shows how much of a site's impressions came from AI.": "Клики и показы из AI Overviews и AI Mode, как их отдаёт Google с 18 мая 2026 года. Запросов и позиций для AI Google не даёт. Эти цифры уже входят в обычные итоги; доля показывает, какая часть показов сайта пришлась на AI.",
+  "The query filter does not apply here.": "Фильтр по запросу здесь не действует.",
+  "Switch to Web": "Переключить на «Веб»",
+  "Google has AI data only from 18 May 2026. Pick a later period.": "AI-данные у Google есть только с 18 мая 2026 года. Выберите более поздний период.",
+  "Change dates": "Изменить даты",
+  "Daily AI clicks and impressions": "AI-клики и показы по дням",
+  "Failed to load": "Не загрузилось",
+  "No AI impressions": "Нет AI-показов",
+  "Trend": "Тренд",
+});
+Object.assign(D.uk, {
+  "Snippets": "Сніпети",
+  "AI": "AI",
+  "AI in Search": "AI у пошуку",
+  "AI Overviews and AI Mode": "AI Overviews і AI Mode",
+  "Pages in the top 10 that get far fewer clicks than usual for their positions, with the queries they show for. Rewrite the title and description for those queries; check if a rich result or an AI answer takes the clicks.": "Сторінки в топ-10, які отримують набагато менше кліків, ніж зазвичай для їхніх позицій, і запити, за якими вони показуються. Перепишіть title і description під ці запити та перевірте, чи не забирає кліки розширений сніпет або AI-відповідь.",
+  "Google hides the queries for this page.": "Google приховує запити для цієї сторінки.",
+  "Pages shown in AI Overviews and AI Mode. Google reports these since 18 May 2026, without queries or positions. They are already part of the normal totals; the share is the part of the page’s impressions that came from AI.": "Сторінки, показані в AI Overviews і AI Mode. Google віддає ці дані з 18 травня 2026 року, без запитів і позицій. Вони вже входять у звичайні підсумки; частка показує, яка частина показів сторінки припала на AI.",
+  "Google reports AI data only for the Web and Discover search types. Change the search type in Filters.": "Google віддає AI-дані лише для типів пошуку «Веб» і Discover. Змініть тип пошуку у фільтрах.",
+  "Google reports AI data only for the Web and Discover search types.": "Google віддає AI-дані лише для типів пошуку «Веб» і Discover.",
+  "All sites": "Усі сайти",
+  "AI clicks": "AI-кліки",
+  "AI impr.": "AI-покази",
+  "AI impressions": "AI-покази",
+  "Δ impr.": "Δ показів",
+  "AI CTR": "AI CTR",
+  "Share of impr.": "Частка показів",
+  "Share of impressions": "Частка показів",
+  "Clicks and impressions from AI Overviews and AI Mode, as Google reports them since 18 May 2026. Google gives no queries and no positions for AI. These numbers are already part of the normal totals; the share shows how much of a site's impressions came from AI.": "Кліки й покази з AI Overviews і AI Mode, як їх віддає Google з 18 травня 2026 року. Запитів і позицій для AI Google не дає. Ці цифри вже входять у звичайні підсумки; частка показує, яка частина показів сайту припала на AI.",
+  "The query filter does not apply here.": "Фільтр за запитом тут не діє.",
+  "Switch to Web": "Перемкнути на «Веб»",
+  "Google has AI data only from 18 May 2026. Pick a later period.": "AI-дані в Google є лише з 18 травня 2026 року. Виберіть пізніший період.",
+  "Change dates": "Змінити дати",
+  "Daily AI clicks and impressions": "AI-кліки й покази по днях",
+  "Failed to load": "Не завантажилося",
+  "No AI impressions": "Немає AI-показів",
+  "Trend": "Тренд",
+});
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MGEN = {
   ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
@@ -380,6 +437,7 @@ const PATTERNS = [
   [/^Not a valid regular expression: (.+)$/, (l, e) => (l === 'ru' ? 'Некорректное регулярное выражение: ' : 'Некоректний регулярний вираз: ') + e],
   [/^Showing only “(.+)”\. Clear it in Filters\.$/, (l, n) => l === 'ru' ? `Показано только «${n}». Сбросить можно в фильтрах.` : `Показано лише «${n}». Скинути можна у фільтрах.`],
 
+  [/^Loading (\d+) of (\d+) sites…$/, (l, a, b) => l === 'ru' ? `Загружено ${a} из ${b} сайтов…` : `Завантажено ${a} з ${b} сайтів…`],
 ];
 
 // Translate one string. Leading and trailing spaces are kept.

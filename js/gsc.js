@@ -120,6 +120,16 @@ export function gscProvider() {
       const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: 5000 }, f));
       return rows.map(r => ({ q: r.keys[0], page: r.keys[1], c: r.clicks, i: r.impressions, p: r.position }));
     },
+    // AI Overviews and AI Mode (Google added this on 9 Dec 2026). No queries and no position here,
+    // and a query filter is not allowed, so it is dropped.
+    async aiDaily(site, start, end, f) {
+      const rows = await sa(site, { ...withFilter({ startDate: start, endDate: end, dimensions: ['date'], rowLimit: 25000 }, { ...f, query: '' }), scope: 'generativeAi' });
+      return rows.map(r => ({ date: r.keys[0], c: r.clicks, i: r.impressions }));
+    },
+    async aiBreakdown(site, dim, start, end, f, limit = 5000) {
+      const rows = await sa(site, { ...withFilter({ startDate: start, endDate: end, dimensions: [dim], rowLimit: limit }, { ...f, query: '' }), scope: 'generativeAi' });
+      return rows.map(r => ({ key: r.keys[0], c: r.clicks, i: r.impressions, ctr: r.ctr }));
+    },
     sitemaps: site => api(`${WM}/sites/${encodeURIComponent(site)}/sitemaps`).then(j => j.sitemap || []),
     inspect: (site, url) => api(INSPECT, { inspectionUrl: url, siteUrl: site, languageCode: 'en-US' }),
   };
