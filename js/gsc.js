@@ -1,4 +1,6 @@
-// Google Search Console API client. Runs in the browser with an OAuth access
+// Google Search Console API client. The access token (about 1 h) is kept in
+// localStorage so it survives reloads and new tabs.
+// Runs in the browser with an OAuth access
 // token from Google Identity Services; nothing goes through a server of ours.
 
 const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
@@ -9,7 +11,7 @@ const TK = 'serpdeck:token';
 export class AuthError extends Error { constructor(m = 'Google sign-in needed') { super(m); this.name = 'AuthError'; } }
 
 let token = null, exp = 0;
-try { const t = JSON.parse(sessionStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp } = { token: t.t, exp: t.exp }); } catch {}
+try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp } = { token: t.t, exp: t.exp }); } catch {}
 
 export const hasToken = () => !!token && Date.now() < exp;
 
@@ -36,7 +38,7 @@ export async function signIn(clientId) {
         if (r.error) return rej(new Error(r.error_description || r.error));
         token = r.access_token;
         exp = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
-        try { sessionStorage.setItem(TK, JSON.stringify({ t: token, exp })); } catch {}
+        try { localStorage.setItem(TK, JSON.stringify({ t: token, exp })); } catch {}
         res();
       },
       error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed' : (e?.message || 'Google sign-in failed'))),
@@ -48,7 +50,7 @@ export async function signIn(clientId) {
 export function signOut() {
   try { if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {}); } catch {}
   token = null; exp = 0;
-  try { sessionStorage.removeItem(TK); } catch {}
+  try { localStorage.removeItem(TK); } catch {}
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

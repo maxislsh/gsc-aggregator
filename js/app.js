@@ -444,7 +444,7 @@ function vInspect() {
   const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   const res = I.results.map(x => {
     if (x.status === 'wait') return `<div class="ir"><summary><span class="vd">Checking…</span><span class="u">${esc(x.url)}</span></summary></div>`;
-    if (x.status === 'err') return `<div class="ir"><summary><span class="vd err">Error</span><span class="u">${esc(x.url)}</span><span class="muted">${esc(x.err)}</span></summary></div>`;
+    if (x.status === 'err') return `<div class="ir"><summary><span class="vd err">Error</span><span class="u">${esc(x.url)}</span><span class="muted" style="flex-basis:100%">${esc(x.err)}</span></summary></div>`;
     const ix = x.r?.indexStatusResult || {}, canonOk = !ix.googleCanonical || ix.googleCanonical === ix.userCanonical;
     const f = [['Property', x.site], ['Coverage', ix.coverageState], ['Indexing allowed', ix.indexingState], ['robots.txt', ix.robotsTxtState], ['Page fetch', ix.pageFetchState],
       ['Last crawl', when(ix.lastCrawlTime)], ['Crawled as', ix.crawledAs], ['User canonical', ix.userCanonical], ['Google canonical', ix.googleCanonical + (canonOk ? '' : '  (differs)')],
@@ -598,6 +598,11 @@ async function runInspect() {
   const I = S.inspect;
   const urls = [...new Set(I.text.split(/\s+/).map(s => s.trim()).filter(u => /^https?:\/\/\S+$/.test(u)))].slice(0, 100);
   if (!urls.length) return toast('Paste one or more full URLs starting with https://');
+  if (S.mode === 'gsc' && !hasToken()) {
+    // Called from the Inspect click, so Google may open its sign-in popup here.
+    try { await signIn(S.clientId); S.needAuth = false; S.error = ''; updateChrome(); }
+    catch (e) { return toast('Reconnect Google to inspect URLs: ' + e.message); }
+  }
   I.results = urls.map(url => ({ url, status: 'wait' })); I.running = true; render();
   const redraw = debounce(() => { if (route().name === 'inspect') render(); }, 200);
   await pool(urls, 2, async (url, k) => {
