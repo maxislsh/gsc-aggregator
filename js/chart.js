@@ -1,6 +1,7 @@
 // Hand-rolled SVG charts: a sparkline and an interactive line chart.
 // Each series gets its own scale (as in Search Console); the tooltip shows real values.
 import { esc, shortDate, longDate } from './util.js';
+import { tr } from './i18n.js';
 
 const clean = v => v.filter(x => x != null && isFinite(x));
 
@@ -41,7 +42,7 @@ export function drawChart(host, cfg) {
     let b = -1;
     for (let i = n - 1; i >= 0; i--) if (!ev.end || cfg.dates[i] <= ev.end) { b = i; break; }
     return a < 0 || b < a ? null : { ...ev, a, b };
-  }).filter(Boolean);
+  }).filter(Boolean).sort((p, q) => p.a - q.a);
 
   const draw = () => {
     const W = host.clientWidth || 600, H = host.clientHeight || 300, pl = 4, pr = 4, pt = 10, pb = 26;
@@ -55,10 +56,17 @@ export function drawChart(host, cfg) {
     }
     // Shaded bands for Google updates that overlap the visible dates.
     const half = n < 2 ? 12 : (W - pl - pr) / (n - 1) / 2;
+    // Labels go in rows so overlapping rollouts stay readable; a label that fits nowhere is left to the tooltip.
+    const rows = [];
     for (const ev of evs) {
       const a = Math.max(0, x(ev.a) - half), b = Math.min(W - pr, x(ev.b) + half);
-      out += `<rect class="ev ${ev.kind}" x="${a}" y="${pt}" width="${Math.max(2, b - a)}" height="${H - pt - pb}"><title>${esc(ev.name)}</title></rect>`;
-      if (b - a > 60) out += `<text class="evl" x="${a + 4}" y="${pt + 12}">${esc(ev.name.replace(/ update$/, ''))}</text>`;
+      out += `<rect class="ev ${ev.kind}" x="${a}" y="${pt}" width="${Math.max(2, b - a)}" height="${H - pt - pb}"><title>${esc(tr(ev.name))}</title></rect>`;
+      if (ev.a > 0 || ev.start >= cfg.dates[0]) out += `<line class="evb ${ev.kind}" x1="${a}" x2="${a}" y1="${pt}" y2="${H - pb}"/>`;
+      const label = tr(ev.name.replace(/ update$/, '')), lw = label.length * 6.6 + 10;
+      const r = rows.findIndex(end => end <= Math.min(a, W - pr - lw));
+      const row = r < 0 ? rows.length : r;
+      const lx = Math.min(a, W - pr - lw);
+      if (row < 3 && (r < 0 || rows[row] <= lx)) { rows[row] = lx + lw; out += `<text class="evl" x="${lx + 4}" y="${pt + 12 + row * 14}">${esc(label)}</text>`; }
     }
     for (const s of cfg.series) {
       const all = clean([...s.values, ...(s.prev || [])]);
@@ -91,7 +99,7 @@ export function drawChart(host, cfg) {
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx);
     tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
       `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev && i < s.prev.length ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
-      evs.filter(ev => i >= ev.a && i <= ev.b).map(ev => `<div class="evt ${ev.kind}">${esc(ev.name)}</div>`).join('') +
+      evs.filter(ev => i >= ev.a && i <= ev.b).map(ev => `<div class="evt ${ev.kind}">${esc(tr(ev.name))}</div>`).join('') +
       (cfg.prevDates?.[i] ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
     tip.hidden = false;
     const tw = tip.offsetWidth;

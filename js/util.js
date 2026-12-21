@@ -21,8 +21,11 @@ export function parse(s) { const [y, m, d] = s.split('-').map(Number); return ne
 export function addDays(s, n) { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
 export const today = () => iso(new Date());
 export function range(a, b) { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; }
-export function shortDate(s) { return parse(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
-export function longDate(s) { return parse(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+let LOC = 'en-GB';
+export const setLocale = l => { LOC = l; };
+export const getLocale = () => LOC;
+export function shortDate(s) { return parse(s).toLocaleDateString(LOC, { day: 'numeric', month: 'short' }); }
+export function longDate(s) { return parse(s).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
 
 export const siteLabel = u => u.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 export const slug = u => siteLabel(u).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

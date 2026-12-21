@@ -1,8 +1,9 @@
-import { esc, fmt, addDays, today, range, shortDate, parse, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
+import { esc, fmt, addDays, today, range, shortDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
 import { LS, idbGet, idbSet, idbClear } from './store.js';
 import { demoProvider } from './demo.js';
 import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js';
 import { UPDATES } from './updates.js';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js';
 import { spark, drawChart } from './chart.js';
 import { DEFAULT_CLIENT_ID } from './config.js';
 
@@ -86,10 +87,10 @@ function filterText() {
   if (f.type !== 'web') out.push(FTYPES.find(t => t[0] === f.type)?.[1] || f.type);
   if (f.country) out.push(COUNTRY[f.country] || f.country.toUpperCase());
   if (f.device) out.push(DEVICES.find(d => d[0] === f.device)?.[1]);
-  if (f.page) out.push(`URL contains “${f.page}”`);
-  return out.join(', ');
+  if (f.page) out.push(t('URL contains', 'URL содержит', 'URL містить') + ` “${f.page}”`);
+  return out.map(x => tr(x)).join(', ');
 }
-const rangeLabel = () => { const s = span(), ft = filterText(); return fmtRange(s.start, s.end) + (s.has ? ` vs ${fmtRange(s.pstart, s.pend)}` : '') + (ft ? ` · ${ft}` : ''); };
+const rangeLabel = () => { const s = span(), ft = filterText(); return fmtRange(s.start, s.end) + (s.has ? t(' vs ', ' против ', ' проти ') + fmtRange(s.pstart, s.pend) : '') + (ft ? ` · ${ft}` : ''); };
 const FTYPES = [['web', 'Web'], ['image', 'Image'], ['video', 'Video'], ['news', 'News tab'], ['discover', 'Discover'], ['googleNews', 'Google News']];
 const DEVICES = [['', 'All devices'], ['MOBILE', 'Mobile'], ['DESKTOP', 'Desktop'], ['TABLET', 'Tablet']];
 const COUNTRY = { ukr: 'Ukraine', usa: 'United States', gbr: 'United Kingdom', deu: 'Germany', pol: 'Poland', fra: 'France', ita: 'Italy', esp: 'Spain', nld: 'Netherlands', can: 'Canada',
@@ -98,7 +99,7 @@ const COUNTRY = { ukr: 'Ukraine', usa: 'United States', gbr: 'United Kingdom', d
 const fKey = () => { const f = S.filt; return f.type === 'web' && !f.country && !f.device && !f.page ? '' : [f.type, f.country, f.device, f.page].join('|'); };
 const fCount = () => { const f = S.filt; return (f.type !== 'web') + !!f.country + !!f.device + !!f.page; };
 const chartEvents = () => S.showUpd ? UPDATES : [];
-const vsTxt = (f, v) => span().has ? ` <span class="muted">vs ${f(v)}</span>` : '';
+const vsTxt = (f, v) => span().has ? ` <span class="muted">${t('vs', 'против', 'проти')} ${f(v)}</span>` : '';
 
 function agg(days) {
   let c = 0, i = 0, pw = 0;
@@ -345,7 +346,7 @@ function sitesTable(list) {
 function vSites() {
   if (!S.sites.length) return waiting('Sites');
   const list = sorted(filtered(true)), alerted = new Set(alertsList().map(a => a.s.siteUrl));
-  return `<div class="head"><div><h1>Sites</h1><p class="sub">${list.length} of ${S.sites.length} · ${esc(rangeLabel())}</p></div></div>
+  return `<div class="head"><div><h1>Sites</h1><p class="sub">${t(`${list.length} of ${S.sites.length}`, `${list.length} из ${S.sites.length}`, `${list.length} з ${S.sites.length}`)} · ${esc(rangeLabel())}</p></div></div>
   <div class="toolbar">
     <input type="search" id="q" class="search" data-i="q" placeholder="Search domain or tag" value="${esc(S.q)}" aria-label="Search sites">
     <select id="sortSel" data-c="sortSel" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}" ${S.sort.key === k ? 'selected' : ''}>Sort: ${l}</option>`).join('')}</select>
@@ -418,7 +419,7 @@ function vSite(r) {
   });
   const gsc = `https://search.google.com/search-console/performance/search-analytics?resource_id=${encodeURIComponent(u)}`;
   return `<p style="margin:0 0 6px"><a href="#sites" class="muted">← All sites</a></p>
-  <div class="head"><div class="row" style="gap:12px">${avatar(u)}<div><h1 style="margin:0">${esc(siteLabel(u))}</h1><p class="sub">${u.startsWith('sc-domain:') ? 'Domain property' : 'URL-prefix property'} · ${esc(rangeLabel())}</p></div></div>
+  <div class="head"><div class="row" style="gap:12px">${avatar(u)}<div><h1 style="margin:0">${esc(siteLabel(u))}</h1><p class="sub">${tr(u.startsWith('sc-domain:') ? 'Domain property' : 'URL-prefix property')} · ${esc(rangeLabel())}</p></div></div>
     <div class="row"><div class="tags">${tagsOf(u).map(tagHtml).join('')}<button class="addtag" data-a="edittags" data-u="${esc(u)}">${tagsOf(u).length ? 'Edit tags' : '+ tag'}</button></div>
     <button class="ghost" data-a="pin" data-u="${esc(u)}">${S.pins.has(u) ? 'Unpin' : 'Pin to top'}</button>
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
@@ -496,7 +497,7 @@ function matchSite(url) {
 
 function vInspect() {
   const I = S.inspect;
-  const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const when = t => t ? new Date(t).toLocaleString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   const res = I.results.map(x => {
     if (x.status === 'wait') return `<div class="ir"><summary><span class="vd">Checking…</span><span class="u">${esc(x.url)}</span></summary></div>`;
     if (x.status === 'err') return `<div class="ir"><summary><span class="vd err">Error</span><span class="u">${esc(x.url)}</span><span class="muted" style="flex-basis:100%">${esc(x.err)}</span></summary></div>`;
@@ -552,7 +553,7 @@ const presetLabel = n => PERIODS.find(p => p[0] === n)?.[1] || `Last ${n} days`;
 function periodText() {
   const sp = span(), R = S.range, C = S.cmp;
   const main = R.preset === 'custom' ? fmtRange(sp.start, sp.end) : presetLabel(R.preset);
-  const vs = !sp.has ? '' : C.mode === 'prev' ? 'vs previous' : C.mode === 'yoy' ? 'vs last year' : 'vs ' + fmtRange(sp.pstart, sp.pend);
+  const vs = !sp.has ? '' : C.mode === 'prev' ? 'vs previous' : C.mode === 'yoy' ? 'vs last year' : t('vs ', 'против ', 'проти ') + fmtRange(sp.pstart, sp.pend);
   return { main, vs };
 }
 function updatePeriodBtn() { const t = periodText(); $('period').innerHTML = `<span>${esc(t.main)}</span>${t.vs ? `<small>${esc(t.vs)}</small>` : ''}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>`; }
@@ -650,7 +651,7 @@ function vIndexing() {
   const cnt = k => rows.filter(x => x.status === k).length;
   const issues = cnt('bad') + cnt('none') + cnt('stale') + cnt('err');
   return `<div class="head"><div><h1>${M.loading ? 'Checking sitemaps…' : issues ? `${issues} site${issues > 1 ? 's' : ''} need attention` : 'All sitemaps look healthy'}</h1>
-    <p class="sub">Sitemaps submitted in Search Console for ${rows.length} sites. Google's API does not report page indexing counts; use Inspect URL for single pages.</p></div>
+    <p class="sub">Sitemaps submitted in Search Console. Google's API does not report page indexing counts; use Inspect URL for single pages.</p></div>
     <div class="row"><input type="search" class="search" data-i="q" placeholder="Filter sites" value="${esc(S.q)}" aria-label="Filter sites"><button class="ghost" data-a="smRefresh" ${M.loading ? 'disabled' : ''}>Refresh</button></div></div>
   <div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr><th>Site</th><th>Status</th><th>Sitemaps</th><th>Submitted URLs</th><th>Errors</th><th>Warnings</th><th>Last read by Google</th></tr></thead><tbody>
   ${rows.map(x => `<tr class="smr" data-a="smToggle" data-u="${esc(x.s.siteUrl)}" style="cursor:pointer"><td><span class="nm">${avatar(x.s.siteUrl)}${esc(siteLabel(x.s.siteUrl))}</span></td>
@@ -709,7 +710,7 @@ function render() {
 
 // ---------- actions ----------
 let toastT;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+function toast(msg) { const t = $('toast'); t.textContent = tr(msg); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 async function copyText(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Copy was blocked by the browser'); }
 }
@@ -892,6 +893,9 @@ function setTheme(t) {
   b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`; b.title = label + ' (click to switch)'; b.setAttribute('aria-label', label + ', click to switch');
   render();
 }
+$('lang').innerHTML = LANGS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+// The page is translated in place, so a reload is the clean way back to the source text.
+$('lang').addEventListener('change', e => { LS.set('lang', e.target.value); location.reload(); });
 $('theme').addEventListener('click', () => { const order = ['auto', 'light', 'dark'], cur = document.documentElement.dataset.theme || 'auto'; setTheme(order[(order.indexOf(cur) + 1) % 3]); });
 $('openDP').addEventListener('click', () => $('dp').hidden ? (closeFP(), openDP()) : closeDP());
 $('openFP').addEventListener('click', () => $('fp').hidden ? openFP() : closeFP());
@@ -908,6 +912,8 @@ addEventListener('claude:export', e => {
 
 // ---------- boot ----------
 function boot(saved = {}) {
+  const nav = (navigator.language || '').slice(0, 2), lg = LS.get('lang', nav === 'ru' ? 'ru' : nav === 'uk' ? 'uk' : 'en');
+  $('lang').value = lg; setLang(lg);
   S.q = saved.q || ''; S.inspect.text = saved.insp || '';
   if (S.range.preset !== 'custom' && !PERIODS.some(p => p[0] === S.range.preset)) S.range = { preset: 28, start: '', end: '' };
   if (!CMPS.some(c => c[0] === S.cmp.mode)) S.cmp = { mode: 'prev', start: '', end: '' };
