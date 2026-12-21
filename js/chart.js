@@ -39,12 +39,12 @@ export function drawChart(host, cfg) {
 
   const draw = () => {
     const W = host.clientWidth || 600, H = host.clientHeight || 300, pl = 4, pr = 4, pt = 10, pb = 26;
-    const x = i => pl + (n < 2 ? 0 : (i / (n - 1)) * (W - pl - pr));
+    const x = i => n < 2 ? W / 2 : pl + (i / (n - 1)) * (W - pl - pr);
     let out = '';
     for (let g = 0; g <= 3; g++) { const y = pt + g * (H - pt - pb) / 3; out += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}"/>`; }
     const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 80))));
     for (let i = 0; i < n; i += every) {
-      const anchor = i === 0 ? 'start' : x(i) > W - 40 ? 'end' : 'middle';
+      const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : x(i) > W - 40 ? 'end' : 'middle';
       out += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="${anchor}">${esc(shortDate(cfg.dates[i]))}</text>`;
     }
     for (const s of cfg.series) {
@@ -53,7 +53,14 @@ export function drawChart(host, cfg) {
       if (s.invert) { lo = Math.max(0, Math.min(...all) - 0.5); hi = Math.max(...all) + 0.5; }
       const span = (hi - lo) || 1;
       const y = v => s.invert ? pt + ((v - lo) / span) * (H - pt - pb) : H - pb - ((v - lo) / span) * (H - pt - pb);
-      if (s.prev) out += `<path class="ln pv" d="${pathOf(s.prev, x, y)}" stroke="${s.color}"/>`;
+      const pv = s.prev ? s.prev.slice(0, n) : null;
+      if (n === 1) {
+        // A single day has no line to draw, so mark it with dots.
+        if (pv && pv[0] != null) out += `<circle cx="${x(0)}" cy="${y(pv[0])}" r="5" fill="none" stroke="${s.color}" stroke-dasharray="2 2"/>`;
+        if (s.values[0] != null) out += `<circle cx="${x(0)}" cy="${y(s.values[0])}" r="6" fill="${s.color}"/>`;
+        continue;
+      }
+      if (pv) out += `<path class="ln pv" d="${pathOf(pv, x, y)}" stroke="${s.color}"/>`;
       out += `<path class="ln" d="${pathOf(s.values, x, y)}" stroke="${s.color}"/>`;
     }
     out += `<line class="cur" x1="-9" x2="-9" y1="${pt}" y2="${H - pb}"/>`;
@@ -66,12 +73,12 @@ export function drawChart(host, cfg) {
   const move = e => {
     if (!geo || n < 1) return;
     const rect = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - rect.left - geo.pl) / (geo.W - geo.pl - geo.pr)) * (n - 1))));
+    const i = n < 2 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((e.clientX - rect.left - geo.pl) / (geo.W - geo.pl - geo.pr)) * (n - 1))));
     const cx = geo.x(i), cur = svg.querySelector('.cur');
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx);
     tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
-      `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
-      (cfg.prevDates ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
+      `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev && i < s.prev.length ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
+      (cfg.prevDates?.[i] ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
     tip.hidden = false;
     const tw = tip.offsetWidth;
     tip.style.left = (cx + 14 + tw > geo.W ? Math.max(0, cx - 14 - tw) : cx + 14) + 'px';

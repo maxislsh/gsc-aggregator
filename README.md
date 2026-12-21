@@ -3,6 +3,7 @@
 A fast, multi-site dashboard for **Google Search Console** that runs entirely in your browser.
 No server, no database, no build step: just static files you can host on GitHub Pages.
 
+- **Date range picker**: presets from the last day to 16 months, or any dates on a calendar. Compare with the previous period, the same period last year, a custom range, or nothing.
 - **Dashboard**: totals across all properties, a daily chart against the previous period, biggest gains and drops, clicks by tag.
 - **Sites**: every property as a card or in a sortable table, with clicks, impressions, CTR, position, period-over-period change and sparklines. Search, tags, pins, CSV export.
 - **Site page**: toggle metrics on the chart, compare periods, and break down by query, page, country or device, with new and lost rows marked.

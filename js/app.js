@@ -1,4 +1,4 @@
-import { esc, fmt, addDays, today, range, shortDate, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
+import { esc, fmt, addDays, today, range, shortDate, parse, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
 import { LS, idbGet, idbSet, idbClear } from './store.js';
 import { demoProvider } from './demo.js';
 import { gscProvider, signIn, signOut, hasToken, AuthError } from './gsc.js';
@@ -8,7 +8,8 @@ import { DEFAULT_CLIENT_ID } from './config.js';
 const $ = id => document.getElementById(id);
 const view = $('view');
 
-const PERIODS = [[7, 'Last 7 days'], [28, 'Last 28 days'], [90, 'Last 3 months'], [180, 'Last 6 months'], [365, 'Last 12 months']];
+const PERIODS = [[1, 'Last day'], [3, 'Last 3 days'], [7, 'Last 7 days'], [14, 'Last 14 days'], [28, 'Last 28 days'], [90, 'Last 3 months'], [180, 'Last 6 months'], [365, 'Last 12 months'], [486, 'Last 16 months']];
+const CMPS = [['prev', 'Previous period'], ['yoy', 'Same period last year'], ['custom', 'Custom range'], ['none', 'No comparison']];
 const M = [
   { k: 'clicks', label: 'Clicks', short: 'Clicks', f: fmt.compact, color: 'var(--clicks)', kind: 'rel' },
   { k: 'impressions', label: 'Impressions', short: 'Impr.', f: fmt.compact, color: 'var(--impr)', kind: 'rel' },
@@ -24,7 +25,9 @@ const STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 
 const S = {
   mode: LS.get('mode', 'demo'),
   clientId: LS.get('clientId', '') || DEFAULT_CLIENT_ID,
-  period: LS.get('period', 28),
+  // range.preset is a number of days ending at the latest day, or 'custom' with start/end.
+  range: LS.get('range', { preset: LS.get('period', 28), start: '', end: '' }),
+  cmp: LS.get('cmp', { mode: 'prev', start: '', end: '' }),
   sites: [], data: new Map(),
   tags: {}, pins: new Set(),
   layout: LS.get('layout', 'cards'),
@@ -48,12 +51,34 @@ const saveTags = () => LS.set('tags:' + S.mode, S.tags);
 const savePins = () => LS.set('pins:' + S.mode, [...S.pins]);
 
 // ---------- dates & stats ----------
+// Search Console data lags about two days; it keeps 16 months of history.
+const latest = () => addDays(today(), -2);
+const earliest = () => addDays(today(), -486);
+const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 864e5) + 1;
+const clampD = (d, lo, hi) => d < lo ? lo : d > hi ? hi : d;
+const shiftYear = (d, n) => { const x = parse(d); x.setFullYear(x.getFullYear() + n); return addDays(d, Math.round((x - parse(d)) / 864e5)); };
 function span() {
-  const end = addDays(today(), -2), start = addDays(end, -(S.period - 1));
-  const pend = addDays(start, -1), pstart = addDays(pend, -(S.period - 1));
-  return { start, end, pstart, pend };
+  const L = latest(), E = earliest(), R = S.range, C = S.cmp;
+  let start, end;
+  if (R.preset !== 'custom') { end = L; start = addDays(end, -(R.preset - 1)); }
+  else { end = clampD(R.end || L, E, L); start = clampD(R.start || end, E, end); }
+  const n = daysBetween(start, end);
+  let pstart = null, pend = null;
+  if (C.mode === 'prev') { pend = addDays(start, -1); pstart = addDays(pend, -(n - 1)); }
+  else if (C.mode === 'yoy') { pstart = shiftYear(start, -1); pend = shiftYear(end, -1); }
+  else if (C.mode === 'custom' && C.start && C.end) { pstart = C.start < C.end ? C.start : C.end; pend = C.start < C.end ? C.end : C.start; }
+  if (pstart && pstart < E) pstart = E;
+  if (pend && (pend < pstart)) pstart = pend = null;
+  const has = !!pstart;
+  // One contiguous fetch per site: covers both ranges and the 56 days the alert rule needs.
+  const from = [start, pstart || start, addDays(L, -55)].sort()[0];
+  return { start, end, n, pstart, pend, has, from, to: L, key: [start, end, pstart, pend].join('|') };
 }
-const rangeLabel = () => { const s = span(); return `${shortDate(s.start)} – ${shortDate(s.end)} vs ${shortDate(s.pstart)} – ${shortDate(s.pend)}`; };
+// Adds the year only for dates outside the current year.
+const sd = d => d.slice(0, 4) === today().slice(0, 4) ? shortDate(d) : `${shortDate(d)} ${d.slice(0, 4)}`;
+const fmtRange = (a, b) => a === b ? sd(a) : `${sd(a)} – ${sd(b)}`;
+const rangeLabel = () => { const s = span(); return fmtRange(s.start, s.end) + (s.has ? ` vs ${fmtRange(s.pstart, s.pend)}` : ''); };
+const vsTxt = (f, v) => span().has ? ` <span class="muted">vs ${f(v)}</span>` : '';
 
 function agg(days) {
   let c = 0, i = 0, pw = 0;
@@ -64,17 +89,21 @@ const statC = new Map();
 function st(u) {
   let r = statC.get(u);
   if (r) return r;
-  const days = S.data.get(u);
-  if (!days) return null;
-  const cur = days.slice(-S.period), prev = days.slice(0, days.length - S.period);
+  if (!S.data.has(u)) return null;
+  const sp = span(), cur = daysOf(u, sp.start, sp.end), prev = sp.has ? daysOf(u, sp.pstart, sp.pend) : [];
   r = { cur: agg(cur), prev: agg(prev), days: cur, prevDays: prev };
   statC.set(u, r);
   return r;
+}
+function daysOf(u, a, b) {
+  const m = S.data.get(u) || {};
+  return range(a, b).map(d => { const v = m[d]; return { date: d, c: v?.[0] || 0, i: v?.[1] || 0, p: v?.[2] || 0 }; });
 }
 const valOf = (d, k) => k === 'clicks' ? d.c : k === 'impressions' ? d.i : k === 'ctr' ? (d.i ? d.c / d.i : 0) : (d.i ? d.p : null);
 const seriesOf = (days, k) => days.map(d => valOf(d, k));
 
 function delta(cur, prev, kind) {
+  if (!span().has) return '';
   if (kind === 'pos') {
     if (!cur || !prev) return '<span class="d flat">—</span>';
     const d = cur - prev;
@@ -117,11 +146,11 @@ function sorted(list) {
 
 // ---------- alerts ----------
 function alertsList() {
-  const r = S.rule, w = Math.min(r.window, S.period), k = r.metric, out = [];
+  const r = S.rule, w = r.window, k = r.metric, out = [], L = latest();
   for (const s of S.sites) {
-    const days = S.data.get(s.siteUrl);
-    if (!days) continue;
-    const cv = agg(days.slice(-w))[k], pv = agg(days.slice(-2 * w, -w))[k];
+    if (!S.data.has(s.siteUrl)) continue;
+    const days = daysOf(s.siteUrl, addDays(L, -(2 * w - 1)), L);
+    const cv = agg(days.slice(-w))[k], pv = agg(days.slice(0, w))[k];
     if (pv < r.min) continue;
     const ch = (cv - pv) / pv;
     if (ch <= -r.drop / 100) out.push({ s, cv, pv, ch });
@@ -131,7 +160,7 @@ function alertsList() {
 
 // ---------- data loading ----------
 async function loadSite(u, { force = false, offline = false } = {}) {
-  const { pstart: start, end } = span();
+  const { from: start, to: end } = span();
   const key = P.id + '|' + u;
   let rec = (await idbGet('series', key)) || null;
   const ranges = [];
@@ -158,7 +187,7 @@ async function loadSite(u, { force = false, offline = false } = {}) {
   }
   if (ranges.length) await idbSet('series', key, rec);
   if (!rec) return;
-  S.data.set(u, range(start, end).map(d => { const v = rec.days[d]; return { date: d, c: v?.[0] || 0, i: v?.[1] || 0, p: v?.[2] || 0 }; }));
+  S.data.set(u, rec.days);
   statC.delete(u);
 }
 
@@ -211,10 +240,10 @@ const metSel = (id, val) => `<select id="${id}" data-c="${id}">${M.slice(0, id =
 
 // ---------- views ----------
 function vDash() {
-  const list = filtered(false), n = S.period;
+  const list = filtered(false), sp = span(), n = sp.n, pn = sp.has ? daysBetween(sp.pstart, sp.pend) : 0;
   if (!list.some(s => st(s.siteUrl))) return waiting('Dashboard');
-  const z = () => Array.from({ length: n }, () => ({ c: 0, i: 0, pw: 0 }));
-  const cur = z(), prev = z();
+  const z = len => Array.from({ length: len }, () => ({ c: 0, i: 0, pw: 0 }));
+  const cur = z(n), prev = z(pn);
   let dates = null, prevDates = null;
   const moves = [];
   for (const s of list) {
@@ -228,7 +257,7 @@ function vDash() {
   const toDays = a => a.map(v => ({ c: v.c, i: v.i, p: v.i ? v.pw / v.i : 0 }));
   const cd = toDays(cur), pd = toDays(prev), A = agg(cd), B = agg(pd);
   const ch = change(A.clicks, B.clicks);
-  const title = ch == null || Math.abs(ch) < 0.0005 ? `Clicks flat across ${list.length} sites` : `Clicks ${ch > 0 ? 'up' : 'down'} ${Math.abs(ch * 100).toFixed(1)}% across ${list.length} sites`;
+  const title = !sp.has ? `${fmt.int(A.clicks)} clicks across ${list.length} sites` : ch == null || Math.abs(ch) < 0.0005 ? `Clicks flat across ${list.length} sites` : `Clicks ${ch > 0 ? 'up' : 'down'} ${Math.abs(ch * 100).toFixed(1)}% across ${list.length} sites`;
   const gains = moves.filter(m => m.d > 0).sort((a, b) => b.d - a.d).slice(0, 6);
   const drops = moves.filter(m => m.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
   const max = Math.max(1, ...gains.map(m => m.d), ...drops.map(m => -m.d));
@@ -245,21 +274,21 @@ function vDash() {
   const alerts = alertsList().filter(a => list.includes(a.s));
 
   after.push(() => cleanups.push(drawChart($('dchart'), {
-    dates, prevDates,
+    dates, prevDates: sp.has ? prevDates : null,
     series: [
-      { label: 'Clicks', color: 'var(--clicks)', values: cd.map(d => d.c), prev: pd.map(d => d.c), f: fmt.int },
-      { label: 'Impressions', color: 'var(--impr)', values: cd.map(d => d.i), prev: pd.map(d => d.i), f: fmt.int },
+      { label: 'Clicks', color: 'var(--clicks)', values: cd.map(d => d.c), prev: sp.has ? pd.map(d => d.c) : null, f: fmt.int },
+      { label: 'Impressions', color: 'var(--impr)', values: cd.map(d => d.i), prev: sp.has ? pd.map(d => d.i) : null, f: fmt.int },
     ],
   })));
 
   return `<div class="head"><div><h1>${esc(title)}</h1><p class="sub">${esc(rangeLabel())}${alerts.length ? ` · <a href="#alerts">${alerts.length} site${alerts.length > 1 ? 's' : ''} dropping</a>` : ''}</p></div></div>
   ${tagChips(S.sites)}
-  <div class="kpis">${M.map(m => `<div class="kpi" style="--c:${m.color}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(A[m.k])}</span><span>${delta(A[m.k], B[m.k], m.kind)} <span class="muted">vs ${m.f(B[m.k])}</span></span></div>`).join('')}</div>
-  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2><span class="muted" style="font-size:13px">Dashed: previous period</span></div><div class="chartbox" id="dchart"></div></div>
-  <div class="two">
+  <div class="kpis">${M.map(m => `<div class="kpi" style="--c:${m.color}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(A[m.k])}</span><span>${delta(A[m.k], B[m.k], m.kind)}${vsTxt(m.f, B[m.k])}</span></div>`).join('')}</div>
+  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2>${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
+  ${sp.has ? `<div class="two">
     <div class="panel"><h2>Biggest gains</h2><div class="bars">${gains.map(row).join('') || '<p class="muted">No site grew this period.</p>'}</div></div>
     <div class="panel"><h2>Biggest drops</h2><div class="bars">${drops.map(row).join('') || '<p class="muted">No site dropped this period.</p>'}</div></div>
-  </div>
+  </div>` : ''}
   <div class="panel" style="margin-top:16px"><h2>Clicks by tag</h2><div class="bars">${tagRows.map(([t, o]) => `<button class="br" style="background:none;border-left:0;border-right:0;border-top:0;width:100%;cursor:pointer;text-align:left" data-a="tag" data-t="${t === 'Untagged' ? '' : esc(t)}">
     <span class="nm">${tagHtml(t)}<span class="muted" style="font-weight:600">${o.n} sites</span></span>
     <span class="track"><i style="left:0;width:${o.c / tmax * 100}%;background:hsl(${hue(t)} 60% 50%)"></i></span>
@@ -280,6 +309,7 @@ function card(s, alerted) {
 }
 
 function sitesTable(list) {
+  const has = span().has;
   const th = (k, l) => `<th data-a="sort" data-k="${k}" class="${S.sort.key === k ? 's' : ''}">${l}${S.sort.key === k ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
   return `<div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr>${th('name', 'Site')}<th>Tags</th>${th('clicks', 'Clicks')}${th('pclicks', 'Δ')}${th('impressions', 'Impr.')}<th>Δ</th>${th('ctr', 'CTR')}${th('position', 'Pos.')}<th>Δ</th><th>Trend</th></tr></thead><tbody>${list.map(s => {
     const u = s.siteUrl, x = st(u);
@@ -307,10 +337,11 @@ function vSites() {
 
 const bdCache = new Map();
 function loadBd(u, dim) {
-  const { start, end, pstart, pend } = span();
-  const key = [P.id, u, dim, start, end].join('|');
+  const { start, end, pstart, pend, has, key: sk } = span();
+  const key = [P.id, u, dim, sk].join('|');
   if (bdCache.has(key)) return bdCache.get(key);
-  const p = Promise.all([P.breakdown(u, dim, start, end), P.breakdown(u, dim, pstart, pend)]).then(([cur, prev]) => {
+  const p = Promise.all([P.breakdown(u, dim, start, end), has ? P.breakdown(u, dim, pstart, pend) : null]).then(([cur, prev]) => {
+    if (!prev) return cur.map(r => ({ ...r, pc: undefined, pp: undefined }));
     const pm = new Map(prev.map(r => [r.key, r])), seen = new Set();
     const rows = cur.map(r => { seen.add(r.key); const q = pm.get(r.key); return { ...r, pc: q ? q.c : null, pp: q ? q.p : null }; });
     for (const q of prev) if (!seen.has(q.key) && q.c > 0) rows.push({ key: q.key, c: 0, i: 0, ctr: 0, p: 0, pc: q.c, pp: q.p, lost: true });
@@ -330,18 +361,19 @@ function bdHtml(u) {
   const D = S.detail;
   if (!D.rows) return '<p class="muted">Loading…</p>';
   const list = bdVisible(), shown = list.slice(0, 300), dimL = DIMS.find(d => d[0] === D.dim)[1];
+  const has = span().has;
   const th = (k, l) => `<th data-a="dsort" data-k="${k}" class="${D.sort.key === k ? 's' : ''}">${l}${D.sort.key === k ? (D.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
   const keyCell = r => {
     const k = D.dim === 'page' ? `<a href="${esc(r.key)}" target="_blank" rel="noopener">${esc(r.key.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>`
       : D.dim === 'country' ? esc(String(r.key).toUpperCase()) : D.dim === 'device' ? esc(r.key[0] + r.key.slice(1).toLowerCase()) : esc(r.key);
-    return k + (r.lost ? '<span class="nb lost">lost</span>' : r.pc == null ? '<span class="nb">new</span>' : '');
+    return k + (r.lost ? '<span class="nb lost">lost</span>' : r.pc === null ? '<span class="nb">new</span>' : '');
   };
-  return `<div class="scroll"><table class="t"><thead><tr>${th('k', dimL.replace(/s$/, '').replace(/ie$/, 'y'))}${th('c', 'Clicks')}${th('dc', 'Δ clicks')}${th('i', 'Impr.')}${th('ctr', 'CTR')}${th('p', 'Position')}${th('dp', 'Δ pos.')}</tr></thead>
+  return `<div class="scroll"><table class="t"><thead><tr>${th('k', dimL.replace(/s$/, '').replace(/ie$/, 'y'))}${th('c', 'Clicks')}${has ? th('dc', 'Δ clicks') : ''}${th('i', 'Impr.')}${th('ctr', 'CTR')}${th('p', 'Position')}${has ? th('dp', 'Δ pos.') : ''}</tr></thead>
   <tbody>${shown.map(r => {
     const dc = r.c - (r.pc ?? 0);
-    return `<tr><td class="k">${keyCell(r)}</td><td><b>${fmt.int(r.c)}</b></td><td><span class="d ${dc > 0 ? 'up' : dc < 0 ? 'down' : 'flat'}">${dc > 0 ? '+' : dc < 0 ? '−' : '±'}${fmt.int(Math.abs(dc))}</span></td>
-      <td>${fmt.int(r.i)}</td><td>${fmt.ctr(r.ctr)}</td><td>${fmt.pos(r.p)}</td><td>${delta(r.p, r.pp, 'pos')}</td></tr>`;
-  }).join('') || '<tr><td colspan="7" class="muted">Nothing matches.</td></tr>'}</tbody></table></div>
+    return `<tr><td class="k">${keyCell(r)}</td><td><b>${fmt.int(r.c)}</b></td>${!has ? '' : `<td>${r.pc === undefined ? '<span class="d flat">—</span>' : `<span class="d ${dc > 0 ? 'up' : dc < 0 ? 'down' : 'flat'}">${dc > 0 ? '+' : dc < 0 ? '−' : '±'}${fmt.int(Math.abs(dc))}</span>`}</td>`}
+      <td>${fmt.int(r.i)}</td><td>${fmt.ctr(r.ctr)}</td><td>${fmt.pos(r.p)}</td>${has ? `<td>${delta(r.p, r.pp, 'pos')}</td>` : ''}</tr>`;
+  }).join('') || `<tr><td colspan="${has ? 7 : 5}" class="muted">Nothing matches.</td></tr>`}</tbody></table></div>
   <div class="foot">Showing ${shown.length} of ${list.length} rows${list.length > shown.length ? ' · export for the rest' : ''}</div>`;
 }
 
@@ -350,12 +382,13 @@ function vSite(r) {
   if (!s) return S.sites.length && !S.syncing ? '<h1>Site not found</h1><p><a href="#sites">Back to all sites</a></p>' : waiting('Site');
   const u = s.siteUrl, x = st(u), D = S.detail;
   if (!x) return waiting(siteLabel(u));
-  if (D.site !== u || D.span !== S.period) { D.site = u; D.span = S.period; D.rows = null; D.q = ''; }
+  const sp = span(), cmpOn = D.compare && sp.has;
+  if (D.site !== u || D.span !== sp.key) { D.site = u; D.span = sp.key; D.rows = null; D.q = ''; }
   const want = D.dim;
   after.push(() => {
     cleanups.push(drawChart($('schart'), {
-      dates: x.days.map(d => d.date), prevDates: D.compare ? x.prevDays.map(d => d.date) : null,
-      series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: D.compare ? seriesOf(x.prevDays, m.k) : null })),
+      dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null,
+      series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
     if (!D.rows) loadBd(u, want).then(rows => {
       if (D.site !== u || D.dim !== want) return;
@@ -368,9 +401,9 @@ function vSite(r) {
     <div class="row"><div class="tags">${tagsOf(u).map(tagHtml).join('')}<button class="addtag" data-a="edittags" data-u="${esc(u)}">${tagsOf(u).length ? 'Edit tags' : '+ tag'}</button></div>
     <button class="ghost" data-a="pin" data-u="${esc(u)}">${S.pins.has(u) ? 'Unpin' : 'Pin to top'}</button>
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
-  <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)} <span class="muted">vs ${m.f(x.prev[m.k])}</span></span></button>`).join('')}</div>
+  <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">Daily performance</h2>
-    <label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Compare with previous period</label></div>
+    ${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div>
     <div class="chartbox" id="schart"></div></div>
   <div class="panel" style="margin-top:16px">
     <div class="toolbar"><div class="seg">${DIMS.map(([k, l]) => `<button class="${D.dim === k ? 'on' : ''}" data-a="dim" data-k="${k}">${l}</button>`).join('')}</div>
@@ -381,6 +414,7 @@ function vSite(r) {
 
 function vMovers() {
   if (!S.sites.some(s => st(s.siteUrl))) return waiting('Movers');
+  if (!span().has) return `<h1>Movers</h1><div class="empty panel"><p>Movers compare two periods. Pick a comparison in the date menu.</p><button class="btn" data-a="dp">Choose comparison</button></div>`;
   const { dir, metric: k, min } = S.mv, m = MK[k];
   const items = filtered(false).map(s => {
     const x = st(s.siteUrl);
@@ -415,9 +449,9 @@ function vMovers() {
 
 function vAlerts() {
   if (!S.sites.some(s => st(s.siteUrl))) return waiting('Alerts');
-  const r = S.rule, list = alertsList(), w = Math.min(r.window, S.period), m = MK[r.metric];
+  const r = S.rule, list = alertsList(), w = r.window, m = MK[r.metric];
   const title = list.length ? `${list.length} site${list.length > 1 ? 's' : ''} dropped more than ${r.drop}%` : `No site dropped more than ${r.drop}%`;
-  return `<div class="head"><div><h1>${esc(title)}</h1><p class="sub">${m.label} over the last ${w} days against the ${w} days before${w < r.window ? ` (limited by the ${S.period}-day range)` : ''}</p></div></div>
+  return `<div class="head"><div><h1>${esc(title)}</h1><p class="sub">${m.label} over the last ${w} days of data against the ${w} days before</p></div></div>
   <div class="panel" style="margin-bottom:16px"><h2>Rule</h2><div class="row" style="align-items:flex-end;gap:14px">
     <label class="f">Metric ${metSel('arMetric', r.metric)}</label>
     <label class="f">Drop of at least, % <input type="number" id="arDrop" data-c="arDrop" min="1" max="100" value="${r.drop}" style="width:110px"></label>
@@ -491,6 +525,53 @@ function vConnect() {
 }
 
 // ---------- routing & render ----------
+// ---------- date range picker ----------
+let DP = null;
+const presetLabel = n => PERIODS.find(p => p[0] === n)?.[1] || `Last ${n} days`;
+function periodText() {
+  const sp = span(), R = S.range, C = S.cmp;
+  const main = R.preset === 'custom' ? fmtRange(sp.start, sp.end) : presetLabel(R.preset);
+  const vs = !sp.has ? '' : C.mode === 'prev' ? 'vs previous' : C.mode === 'yoy' ? 'vs last year' : 'vs ' + fmtRange(sp.pstart, sp.pend);
+  return { main, vs };
+}
+function updatePeriodBtn() { const t = periodText(); $('period').innerHTML = `<span>${esc(t.main)}</span>${t.vs ? `<small>${esc(t.vs)}</small>` : ''}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>`; }
+function openDP() {
+  const sp = span();
+  DP = { preset: S.range.preset, start: sp.start, end: sp.end, mode: S.cmp.mode, cs: S.cmp.start || sp.pstart || addDays(sp.start, -sp.n), ce: S.cmp.end || sp.pend || addDays(sp.start, -1) };
+  drawDP(); $('dp').hidden = false; $('openDP').setAttribute('aria-expanded', 'true');
+}
+function closeDP() { $('dp').hidden = true; $('openDP')?.setAttribute('aria-expanded', 'false'); DP = null; }
+function drawDP() {
+  const L = latest(), E = earliest(), d = DP;
+  if (d.preset !== 'custom') { d.end = L; d.start = addDays(L, -(d.preset - 1)); }
+  const n = daysBetween(d.start, d.end);
+  const prevS = addDays(d.start, -n), prevE = addDays(d.start, -1);
+  const cmpTxt = { prev: fmtRange(prevS, prevE), yoy: fmtRange(shiftYear(d.start, -1), shiftYear(d.end, -1)), custom: '', none: '' };
+  const di = (id, v) => `<input type="date" id="${id}" data-c="${id}" value="${v}" min="${E}" max="${L}">`;
+  $('dp').innerHTML = `<div class="dpp">
+    <div class="dpl">${PERIODS.map(([k, l]) => `<button type="button" class="${d.preset === k ? 'on' : ''}" data-a="dpPreset" data-k="${k}">${l}</button>`).join('')}
+      <button type="button" class="${d.preset === 'custom' ? 'on' : ''}" data-a="dpPreset" data-k="custom">Custom</button></div>
+    <div class="dpr">
+      <h3>Date range <span class="muted">${n} day${n > 1 ? 's' : ''}</span></h3>
+      <div class="dpd">${di('dpS', d.start)}<span>–</span>${di('dpE', d.end)}</div>
+      <h3>Compare to</h3>
+      <div class="dpc">${CMPS.map(([k, l]) => `<label><input type="radio" name="dpm" data-c="dpMode" value="${k}" ${d.mode === k ? 'checked' : ''}> ${l}${cmpTxt[k] ? ` <span class="muted">${esc(cmpTxt[k])}</span>` : ''}</label>`).join('')}</div>
+      ${d.mode === 'custom' ? `<div class="dpd">${di('dpCS', d.cs)}<span>–</span>${di('dpCE', d.ce)}</div>` : ''}
+      <p class="muted dpn">Data runs ${shortDate(E)} – ${shortDate(L)}. Google adds each day about two days late.</p>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-a="dpCancel">Cancel</button><button type="button" class="btn" data-a="dpApply">Apply</button></div>
+    </div></div>`;
+}
+function applyDP() {
+  const d = DP, oldKey = span().key;
+  S.range = d.preset === 'custom' ? { preset: 'custom', start: d.start <= d.end ? d.start : d.end, end: d.start <= d.end ? d.end : d.start } : { preset: d.preset, start: '', end: '' };
+  S.cmp = { mode: d.mode, start: d.mode === 'custom' ? d.cs : '', end: d.mode === 'custom' ? d.ce : '' };
+  LS.set('range', S.range); LS.set('cmp', S.cmp);
+  closeDP(); updatePeriodBtn();
+  if (span().key === oldKey) return;
+  statC.clear(); bdCache.clear(); S.detail.rows = null;
+  render(); sync();
+}
+
 const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, inspect: vInspect, connect: vConnect };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -549,6 +630,10 @@ async function connect(id) {
 }
 
 const ACT = {
+  dp: () => openDP(),
+  dpPreset: el => { const k = el.dataset.k; DP.preset = k === 'custom' ? 'custom' : +k; drawDP(); },
+  dpCancel: () => closeDP(),
+  dpApply: () => applyDP(),
   tag: el => { S.tag = S.tag === el.dataset.t ? '' : el.dataset.t; LS.set('tag:' + S.mode, S.tag); render(); },
   layout: el => { S.layout = el.dataset.v; LS.set('layout', S.layout); render(); },
   sort: el => { const k = el.dataset.k; S.sort = S.sort.key === k ? { key: k, dir: -S.sort.dir } : { key: k, dir: k === 'name' || k === 'position' ? 1 : -1 }; LS.set('sort', S.sort); render(); },
@@ -580,6 +665,11 @@ const INP = {
 const CHG = {
   sortSel: el => { const k = el.value; S.sort = { key: k, dir: k === 'name' || k === 'position' ? 1 : -1 }; LS.set('sort', S.sort); render(); },
   cmp: el => { S.detail.compare = el.checked; render(); },
+  dpS: el => { if (el.value) { DP.start = el.value; DP.preset = 'custom'; drawDP(); } },
+  dpE: el => { if (el.value) { DP.end = el.value; DP.preset = 'custom'; drawDP(); } },
+  dpCS: el => { if (el.value) { DP.cs = el.value; drawDP(); } },
+  dpCE: el => { if (el.value) { DP.ce = el.value; drawDP(); } },
+  dpMode: el => { DP.mode = el.value; drawDP(); },
   mvMin: el => { S.mv.min = Math.max(0, +el.value || 0); LS.set('mv', S.mv); render(); },
   arMetric: el => { S.rule.metric = el.value; saveRule(); },
   arDrop: el => { S.rule.drop = Math.min(100, Math.max(1, +el.value || 30)); saveRule(); },
@@ -635,7 +725,7 @@ function addTag(name) {
 // ---------- command palette ----------
 let palIdx = 0, palItems = [];
 function openPal() { $('pal').hidden = false; $('palQ').value = ''; palIdx = 0; palRender(); $('palQ').focus(); }
-function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; }
+function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; if (DP) closeDP(); }
 function palRender() {
   const q = $('palQ').value.toLowerCase().trim();
   const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['Inspect URL', '#inspect'], ['Connect and settings', '#connect']];
@@ -676,8 +766,8 @@ $('palQ').addEventListener('keydown', e => {
 });
 $('openPal').addEventListener('click', openPal);
 $('refresh').addEventListener('click', () => { bdCache.clear(); S.detail.rows = null; sync({ force: true }); });
-$('period').innerHTML = PERIODS.map(([d, l]) => `<option value="${d}">${l}</option>`).join('');
-$('period').addEventListener('change', e => { S.period = +e.target.value; LS.set('period', S.period); resetData(); render(); sync(); });
+$('openDP').addEventListener('click', () => $('dp').hidden ? openDP() : closeDP());
+document.addEventListener('pointerdown', e => { if (DP && !e.target.closest('#dp, #openDP')) closeDP(); });
 addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 addEventListener('claude:export', e => {
   if (route().name === 'sites') e.detail.setRows('#list', siteRows());
@@ -687,8 +777,9 @@ addEventListener('claude:export', e => {
 // ---------- boot ----------
 function boot(saved = {}) {
   S.q = saved.q || ''; S.inspect.text = saved.insp || '';
-  if (!PERIODS.some(p => p[0] === S.period)) S.period = 28;
-  $('period').value = S.period;
+  if (S.range.preset !== 'custom' && !PERIODS.some(p => p[0] === S.range.preset)) S.range = { preset: 28, start: '', end: '' };
+  if (!CMPS.some(c => c[0] === S.cmp.mode)) S.cmp = { mode: 'prev', start: '', end: '' };
+  updatePeriodBtn();
   loadPrefs();
   render();
   if (S.mode === 'gsc' && !hasToken()) { S.needAuth = true; sync({ offline: true }); }

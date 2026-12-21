@@ -70,7 +70,8 @@ function keysFor(site, tag, dim) {
   if (dim === 'country') return [...COUNTRIES].sort(() => r() - 0.5);
   const words = WORDS[tag] || WORDS.Media, host = site.replace(/^sc-domain:/, 'https://').replace(/\/$/, '');
   const set = new Set();
-  while (set.size < 80) {
+  const want = Math.min(80, words.length * MODS.length);
+  while (set.size < want) {
     const w = words[Math.floor(r() * words.length)], m = MODS[Math.floor(r() * MODS.length)];
     set.add(dim === 'page' ? `${host}/${w.replace(/\s+/g, '-')}${m ? '/' + m.replace(/\s+/g, '-') : ''}/` : `${w} ${m}`.trim());
   }
