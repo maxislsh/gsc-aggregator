@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211347';
+import { setLocale } from './util.js?v=202612211356';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -101,7 +101,7 @@ const D = {
     "Disconnect and use demo": "Отключить и открыть демо",
     "You are looking at demo data with made-up properties.": "Сейчас показаны демо-данные с выдуманными ресурсами.",
     "Your Google session ended. Reconnect to sync.": "Сессия Google закончилась. Переподключитесь, чтобы обновить данные.",
-    "Until Google verifies Pulsedeck, only accounts added as test users can sign in. Google shows a warning screen first: choose Continue.": "Пока Google не проверил Pulsedeck, войти могут только аккаунты из списка тестовых пользователей. Сначала Google покажет предупреждение: нажмите «Продолжить».",
+    "Until Google verifies Pulsedeck, it shows a warning screen first: choose Advanced, then Go to Pulsedeck.": "Пока Google не проверил Pulsedeck, сначала он покажет предупреждение: нажмите «Дополнительно», затем «Перейти на страницу Pulsedeck».",
     "One-time setup in Google Cloud": "Разовая настройка в Google Cloud",
     "Google session ended. Showing cached data.": "Сессия Google закончилась. Показаны сохранённые данные.",
     "Reconnect Google": "Переподключить Google",
@@ -215,7 +215,7 @@ const D = {
     "Disconnect and use demo": "Відключити й відкрити демо",
     "You are looking at demo data with made-up properties.": "Зараз показано демо-дані з вигаданими ресурсами.",
     "Your Google session ended. Reconnect to sync.": "Сесія Google закінчилася. Перепідключіться, щоб оновити дані.",
-    "Until Google verifies Pulsedeck, only accounts added as test users can sign in. Google shows a warning screen first: choose Continue.": "Поки Google не перевірив Pulsedeck, увійти можуть лише акаунти зі списку тестових користувачів. Спершу Google покаже попередження: натисніть «Продовжити».",
+    "Until Google verifies Pulsedeck, it shows a warning screen first: choose Advanced, then Go to Pulsedeck.": "Поки Google не перевірив Pulsedeck, спершу він покаже попередження: натисніть «Додатково», потім «Перейти на сторінку Pulsedeck».",
     "One-time setup in Google Cloud": "Разове налаштування в Google Cloud",
     "Google session ended. Showing cached data.": "Сесія Google закінчилася. Показано збережені дані.",
     "Reconnect Google": "Перепідключити Google",

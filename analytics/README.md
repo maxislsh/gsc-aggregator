@@ -13,10 +13,10 @@ static files, no server, no build step, data cached in IndexedDB.
 
 ## Setup
 
-1. In Google Cloud, use a project of its own (not SERPdeck's), so Analytics access never affects SERPdeck's sign-in.
+1. In Google Cloud, use a project of its own (ours is `pulsedeck-518413`, client "Pulsedeck web", in production, unverified) (not SERPdeck's), so Analytics access never affects SERPdeck's sign-in.
 2. Enable the **Google Analytics Admin API** and the **Google Analytics Data API**.
 3. In Google Auth Platform, set up the consent screen (External), add the scope `https://www.googleapis.com/auth/analytics.readonly`, home page and privacy policy (`privacy.html`).
-   This scope is *sensitive*: until Google verifies the app, it stays in Testing and only test users (up to 100) can sign in.
+   This scope is *sensitive*: until Google verifies the app, users see an "unverified app" screen first (Advanced → Go to Pulsedeck), and at most 100 users can sign in.
 4. Add the people who will use it as test users.
 5. Create an OAuth client of type **Web application** with the site's origin (for GitHub Pages, `https://<user>.github.io`) and `http://localhost:8080` as authorized JavaScript origins.
 6. Put its client ID in `js/config.js`.
