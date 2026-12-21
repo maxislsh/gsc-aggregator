@@ -1,12 +1,12 @@
 // Pulsedeck: Google Analytics 4 for many properties at once, in the browser.
 // Views are plain template strings; English is the source text and i18n.js translates it.
-import { esc, fmt, iso, addDays, today, range, shortDate, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale } from './util.js?v=202612211356';
-import { spark, drawChart } from './chart.js?v=202612211356';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211356';
-import { gaProvider, signIn, signOut, hasToken, AuthError } from './ga.js?v=202612211356';
-import { demoProvider } from './demo.js?v=202612211356';
-import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612211356';
-import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612211356';
+import { esc, fmt, iso, addDays, today, range, shortDate, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale } from './util.js?v=202612211406';
+import { spark, drawChart } from './chart.js?v=202612211406';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211406';
+import { gaProvider, signIn, signOut, hasToken, AuthError } from './ga.js?v=202612211406';
+import { demoProvider } from './demo.js?v=202612211406';
+import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612211406';
+import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612211406';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');

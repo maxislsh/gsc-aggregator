@@ -296,3 +296,4 @@ h1 .av{display:inline-grid;vertical-align:4px;width:32px;height:32px}
 .bars .br{grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) auto}.bars .br .val{white-space:nowrap}
 .kpi .v small{font-size:13px;font-weight:700;cursor:help}
 .kpi{justify-content:flex-start}
+.about{max-width:900px;margin:8px auto 0;padding:0 max(16px,3vw);font-size:14px;color:var(--mute)}.about h2{font-size:15px;margin:0 0 6px;color:var(--ink)}.about p{margin:0 0 8px}
