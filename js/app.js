@@ -1,7 +1,8 @@
 import { esc, fmt, addDays, today, range, shortDate, parse, siteLabel, slug, hostOf, change, debounce, pool, toCSV, download, hue } from './util.js';
 import { LS, idbGet, idbSet, idbClear } from './store.js';
 import { demoProvider } from './demo.js';
-import { gscProvider, signIn, signOut, hasToken, AuthError } from './gsc.js';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js';
+import { UPDATES } from './updates.js';
 import { spark, drawChart } from './chart.js';
 import { DEFAULT_CLIENT_ID } from './config.js';
 
@@ -28,6 +29,9 @@ const S = {
   // range.preset is a number of days ending at the latest day, or 'custom' with start/end.
   range: LS.get('range', { preset: LS.get('period', 28), start: '', end: '' }),
   cmp: LS.get('cmp', { mode: 'prev', start: '', end: '' }),
+  filt: LS.get('filt', { type: 'web', country: '', device: '', page: '' }),
+  showUpd: LS.get('showUpd', true),
+  sm: { rows: new Map(), loading: false, at: 0, open: new Set() },
   sites: [], data: new Map(),
   tags: {}, pins: new Set(),
   layout: LS.get('layout', 'cards'),
@@ -72,12 +76,28 @@ function span() {
   const has = !!pstart;
   // One contiguous fetch per site: covers both ranges and the 56 days the alert rule needs.
   const from = [start, pstart || start, addDays(L, -55)].sort()[0];
-  return { start, end, n, pstart, pend, has, from, to: L, key: [start, end, pstart, pend].join('|') };
+  return { start, end, n, pstart, pend, has, from, to: L, key: [start, end, pstart, pend, fKey()].join('|') };
 }
 // Adds the year only for dates outside the current year.
 const sd = d => d.slice(0, 4) === today().slice(0, 4) ? shortDate(d) : `${shortDate(d)} ${d.slice(0, 4)}`;
 const fmtRange = (a, b) => a === b ? sd(a) : `${sd(a)} – ${sd(b)}`;
-const rangeLabel = () => { const s = span(); return fmtRange(s.start, s.end) + (s.has ? ` vs ${fmtRange(s.pstart, s.pend)}` : ''); };
+function filterText() {
+  const f = S.filt, out = [];
+  if (f.type !== 'web') out.push(FTYPES.find(t => t[0] === f.type)?.[1] || f.type);
+  if (f.country) out.push(COUNTRY[f.country] || f.country.toUpperCase());
+  if (f.device) out.push(DEVICES.find(d => d[0] === f.device)?.[1]);
+  if (f.page) out.push(`URL contains “${f.page}”`);
+  return out.join(', ');
+}
+const rangeLabel = () => { const s = span(), ft = filterText(); return fmtRange(s.start, s.end) + (s.has ? ` vs ${fmtRange(s.pstart, s.pend)}` : '') + (ft ? ` · ${ft}` : ''); };
+const FTYPES = [['web', 'Web'], ['image', 'Image'], ['video', 'Video'], ['news', 'News tab'], ['discover', 'Discover'], ['googleNews', 'Google News']];
+const DEVICES = [['', 'All devices'], ['MOBILE', 'Mobile'], ['DESKTOP', 'Desktop'], ['TABLET', 'Tablet']];
+const COUNTRY = { ukr: 'Ukraine', usa: 'United States', gbr: 'United Kingdom', deu: 'Germany', pol: 'Poland', fra: 'France', ita: 'Italy', esp: 'Spain', nld: 'Netherlands', can: 'Canada',
+  aus: 'Australia', ind: 'India', tur: 'Turkey', kaz: 'Kazakhstan', mda: 'Moldova', rou: 'Romania', cze: 'Czechia', aut: 'Austria', che: 'Switzerland', bel: 'Belgium', swe: 'Sweden',
+  nor: 'Norway', fin: 'Finland', dnk: 'Denmark', prt: 'Portugal', irl: 'Ireland', isr: 'Israel', are: 'UAE', bra: 'Brazil', mex: 'Mexico', jpn: 'Japan', geo: 'Georgia', ltu: 'Lithuania', lva: 'Latvia', est: 'Estonia' };
+const fKey = () => { const f = S.filt; return f.type === 'web' && !f.country && !f.device && !f.page ? '' : [f.type, f.country, f.device, f.page].join('|'); };
+const fCount = () => { const f = S.filt; return (f.type !== 'web') + !!f.country + !!f.device + !!f.page; };
+const chartEvents = () => S.showUpd ? UPDATES : [];
 const vsTxt = (f, v) => span().has ? ` <span class="muted">vs ${f(v)}</span>` : '';
 
 function agg(days) {
@@ -161,7 +181,7 @@ function alertsList() {
 // ---------- data loading ----------
 async function loadSite(u, { force = false, offline = false } = {}) {
   const { from: start, to: end } = span();
-  const key = P.id + '|' + u;
+  const key = P.id + '|' + u + (fKey() ? '|' + fKey() : '');
   let rec = (await idbGet('series', key)) || null;
   const ranges = [];
   if (!offline) {
@@ -179,7 +199,7 @@ async function loadSite(u, { force = false, offline = false } = {}) {
   }
   for (const [a, b] of ranges) {
     if (a > b) continue;
-    const rows = await P.daily(u, a, b);
+    const rows = await P.daily(u, a, b, S.filt);
     for (const r of rows) rec.days[r.date] = [r.c, r.i, r.p];
     if (!rec.from || a < rec.from) rec.from = a;
     if (!rec.to || b > rec.to) rec.to = b;
@@ -231,6 +251,7 @@ function tagChips(list) {
   return `<div class="chips"><button class="chip ${!S.tag ? 'on' : ''}" data-a="tag" data-t="">All<span>${S.sites.length}</span></button>${tags.map(t =>
     `<button class="chip ${S.tag === t ? 'on' : ''}" data-a="tag" data-t="${esc(t)}">${esc(t)}<span>${count(t)}</span></button>`).join('')}</div>`;
 }
+const updToggle = () => `<label class="check" style="font-size:13px"><input type="checkbox" data-c="showUpd" ${S.showUpd ? 'checked' : ''}> Google updates</label>`;
 function waiting(title) {
   if (S.needAuth && !S.sites.length) return `<h1>${esc(title)}</h1><div class="empty panel"><p>Connect your Google account to load your Search Console properties.</p><button class="btn" data-a="reauth">Connect Google account</button></div>`;
   if (!S.syncing && !S.sites.length) return `<h1>${esc(title)}</h1><div class="empty panel"><p>No Search Console properties found for this account.</p><a class="ghost" href="#connect">Settings</a></div>`;
@@ -274,7 +295,7 @@ function vDash() {
   const alerts = alertsList().filter(a => list.includes(a.s));
 
   after.push(() => cleanups.push(drawChart($('dchart'), {
-    dates, prevDates: sp.has ? prevDates : null,
+    dates, prevDates: sp.has ? prevDates : null, events: chartEvents(),
     series: [
       { label: 'Clicks', color: 'var(--clicks)', values: cd.map(d => d.c), prev: sp.has ? pd.map(d => d.c) : null, f: fmt.int },
       { label: 'Impressions', color: 'var(--impr)', values: cd.map(d => d.i), prev: sp.has ? pd.map(d => d.i) : null, f: fmt.int },
@@ -284,7 +305,7 @@ function vDash() {
   return `<div class="head"><div><h1>${esc(title)}</h1><p class="sub">${esc(rangeLabel())}${alerts.length ? ` · <a href="#alerts">${alerts.length} site${alerts.length > 1 ? 's' : ''} dropping</a>` : ''}</p></div></div>
   ${tagChips(S.sites)}
   <div class="kpis">${M.map(m => `<div class="kpi" style="--c:${m.color}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(A[m.k])}</span><span>${delta(A[m.k], B[m.k], m.kind)}${vsTxt(m.f, B[m.k])}</span></div>`).join('')}</div>
-  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2>${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
+  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily clicks and impressions</h2>${updToggle()}${sp.has ? `<span class="muted" style="font-size:13px">Dashed: ${esc(fmtRange(sp.pstart, sp.pend))}</span>` : ''}</div><div class="chartbox" id="dchart"></div></div>
   ${sp.has ? `<div class="two">
     <div class="panel"><h2>Biggest gains</h2><div class="bars">${gains.map(row).join('') || '<p class="muted">No site grew this period.</p>'}</div></div>
     <div class="panel"><h2>Biggest drops</h2><div class="bars">${drops.map(row).join('') || '<p class="muted">No site dropped this period.</p>'}</div></div>
@@ -340,7 +361,7 @@ function loadBd(u, dim) {
   const { start, end, pstart, pend, has, key: sk } = span();
   const key = [P.id, u, dim, sk].join('|');
   if (bdCache.has(key)) return bdCache.get(key);
-  const p = Promise.all([P.breakdown(u, dim, start, end), has ? P.breakdown(u, dim, pstart, pend) : null]).then(([cur, prev]) => {
+  const p = Promise.all([P.breakdown(u, dim, start, end, S.filt), has ? P.breakdown(u, dim, pstart, pend, S.filt) : null]).then(([cur, prev]) => {
     if (!prev) return cur.map(r => ({ ...r, pc: undefined, pp: undefined }));
     const pm = new Map(prev.map(r => [r.key, r])), seen = new Set();
     const rows = cur.map(r => { seen.add(r.key); const q = pm.get(r.key); return { ...r, pc: q ? q.c : null, pp: q ? q.p : null }; });
@@ -387,7 +408,7 @@ function vSite(r) {
   const want = D.dim;
   after.push(() => {
     cleanups.push(drawChart($('schart'), {
-      dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null,
+      dates: x.days.map(d => d.date), prevDates: cmpOn ? x.prevDays.map(d => d.date) : null, events: chartEvents(),
       series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
     if (!D.rows) loadBd(u, want).then(rows => {
@@ -403,7 +424,7 @@ function vSite(r) {
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
   <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">Daily performance</h2>
-    ${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div>
+    <div class="row">${updToggle()}${sp.has ? `<label class="check"><input type="checkbox" id="cmp" data-c="cmp" ${D.compare ? 'checked' : ''}> Show ${esc(fmtRange(sp.pstart, sp.pend))} dashed</label>` : ''}</div></div>
     <div class="chartbox" id="schart"></div></div>
   <div class="panel" style="margin-top:16px">
     <div class="toolbar"><div class="seg">${DIMS.map(([k, l]) => `<button class="${D.dim === k ? 'on' : ''}" data-a="dim" data-k="${k}">${l}</button>`).join('')}</div>
@@ -572,7 +593,90 @@ function applyDP() {
   render(); sync();
 }
 
-const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, inspect: vInspect, connect: vConnect };
+// ---------- filters ----------
+let FP = null;
+function updateFiltBtn() { const n = fCount(); $('openFP').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 8v5l-4 2v-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Filters${n ? ` <b class="cnt">${n}</b>` : ''}`; $('openFP').classList.toggle('on', !!n); }
+function openFP() { closeDP(); FP = { ...S.filt }; drawFP(); $('fp').hidden = false; }
+function closeFP() { $('fp').hidden = true; FP = null; }
+function drawFP() {
+  const f = FP, opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
+  $('fp').innerHTML = `<div class="fpp">
+    <label class="f">Search type <select data-c="fpType">${opt(FTYPES, f.type)}</select></label>
+    <label class="f">Country <select data-c="fpCountry"><option value="">All countries</option>${opt(Object.entries(COUNTRY).sort((a, b) => a[1].localeCompare(b[1])), f.country)}</select></label>
+    <label class="f">Device <select data-c="fpDevice">${opt(DEVICES, f.device)}</select></label>
+    <label class="f">Page URL contains <input type="text" data-c="fpPage" value="${esc(f.page)}" placeholder="/blog/" autocomplete="off"></label>
+    <p class="muted dpn">Filters apply to every site, chart and table. Each filter set is cached separately.</p>
+    <div class="row" style="justify-content:space-between"><button type="button" class="ghost" data-a="fpReset">Clear all</button>
+      <span class="row"><button type="button" class="ghost" data-a="fpCancel">Cancel</button><button type="button" class="btn" data-a="fpApply">Apply</button></span></div></div>`;
+}
+function applyFilt(f) {
+  const old = fKey();
+  S.filt = { type: f.type || 'web', country: f.country || '', device: f.device || '', page: (f.page || '').trim() };
+  LS.set('filt', S.filt); closeFP(); updateFiltBtn();
+  if (fKey() === old) return;
+  resetData(); render(); sync();
+}
+
+// ---------- sitemaps and indexing ----------
+async function loadSitemaps(force) {
+  const M = S.sm;
+  if (M.loading || (!force && M.at && Date.now() - M.at < 30 * 6e4)) return;
+  M.loading = true; M.rows = new Map(); render();
+  const redraw = debounce(() => { if (route().name === 'indexing') render(); }, 200);
+  await pool(S.sites, 4, async s => {
+    try { M.rows.set(s.siteUrl, { list: await P.sitemaps(s.siteUrl) }); }
+    catch (e) { if (e instanceof AuthError) S.needAuth = true; M.rows.set(s.siteUrl, { err: e.message }); }
+  }, redraw);
+  M.loading = false; M.at = Date.now(); render();
+}
+function vIndexing() {
+  if (!S.sites.length) return waiting('Indexing');
+  const M = S.sm;
+  if (!M.at && !M.loading) after.push(() => loadSitemaps());
+  const num = v => Number(v || 0);
+  const when = t => t ? shortDate(t.slice(0, 10)) + ' ' + t.slice(0, 4) : '—';
+  const rows = S.sites.filter(s => filtered(true).includes(s)).map(s => {
+    const r = M.rows.get(s.siteUrl), list = r?.list || [];
+    const sub = list.reduce((a, m) => a + (m.contents || []).reduce((b, c) => b + num(c.submitted), 0), 0);
+    const errs = list.reduce((a, m) => a + num(m.errors), 0), warns = list.reduce((a, m) => a + num(m.warnings), 0);
+    const last = list.map(m => m.lastDownloaded).filter(Boolean).sort().pop();
+    const stale = last && Date.now() - Date.parse(last) > 14 * 864e5;
+    const status = !r ? 'wait' : r.err ? 'err' : !list.length ? 'none' : errs ? 'bad' : stale ? 'stale' : warns ? 'warn' : 'ok';
+    return { s, r, list, sub, errs, warns, last, status };
+  });
+  const order = { err: 0, bad: 1, none: 2, stale: 3, warn: 4, ok: 5, wait: 6 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || siteLabel(a.s.siteUrl).localeCompare(siteLabel(b.s.siteUrl)));
+  const label = { ok: ['PASS', 'OK'], warn: ['PARTIAL', 'Warnings'], stale: ['PARTIAL', 'Not read 14+ days'], none: ['FAIL', 'No sitemap'], bad: ['FAIL', 'Errors'], err: ['FAIL', 'Failed to load'], wait: ['', 'Loading…'] };
+  const cnt = k => rows.filter(x => x.status === k).length;
+  const issues = cnt('bad') + cnt('none') + cnt('stale') + cnt('err');
+  return `<div class="head"><div><h1>${M.loading ? 'Checking sitemaps…' : issues ? `${issues} site${issues > 1 ? 's' : ''} need attention` : 'All sitemaps look healthy'}</h1>
+    <p class="sub">Sitemaps submitted in Search Console for ${rows.length} sites. Google's API does not report page indexing counts; use Inspect URL for single pages.</p></div>
+    <div class="row"><input type="search" class="search" data-i="q" placeholder="Filter sites" value="${esc(S.q)}" aria-label="Filter sites"><button class="ghost" data-a="smRefresh" ${M.loading ? 'disabled' : ''}>Refresh</button></div></div>
+  <div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr><th>Site</th><th>Status</th><th>Sitemaps</th><th>Submitted URLs</th><th>Errors</th><th>Warnings</th><th>Last read by Google</th></tr></thead><tbody>
+  ${rows.map(x => `<tr class="smr" data-a="smToggle" data-u="${esc(x.s.siteUrl)}" style="cursor:pointer"><td><span class="nm">${avatar(x.s.siteUrl)}${esc(siteLabel(x.s.siteUrl))}</span></td>
+    <td><span class="vd ${label[x.status][0]}">${label[x.status][1]}</span></td><td>${x.r ? x.list.length : ''}</td><td>${x.r ? fmt.int(x.sub) : ''}</td>
+    <td>${x.errs ? `<span class="d down">${x.errs}</span>` : x.r ? '0' : ''}</td><td>${x.warns || (x.r ? '0' : '')}</td><td>${x.r?.err ? `<span class="muted">${esc(x.r.err)}</span>` : when(x.last)}</td></tr>
+    ${M.open.has(x.s.siteUrl) && x.list.length ? x.list.map(m => `<tr class="sub"><td colspan="2" style="padding-left:48px"><a href="${esc(m.path)}" target="_blank" rel="noopener">${esc(m.path.replace(/^https?:\/\/[^/]+/, '') || m.path)}</a>${m.isPending ? ' <span class="nb">pending</span>' : ''}${m.isSitemapsIndex ? ' <span class="nb">index</span>' : ''}</td>
+      <td></td><td>${fmt.int((m.contents || []).reduce((b, c) => b + num(c.submitted), 0))}</td><td>${num(m.errors) ? `<span class="d down">${m.errors}</span>` : '0'}</td><td>${num(m.warnings)}</td><td>${when(m.lastDownloaded)}</td></tr>`).join('') : ''}`).join('')}
+  </tbody></table></div>`;
+}
+
+// ---------- keep the Google session alive ----------
+// Google gives browser apps a one-hour token and no silent refresh. So when it is about to run out,
+// the next click renews it: Google's window opens and closes by itself for an account that already agreed.
+let renewing = false, renewAfter = 0;
+document.addEventListener('pointerdown', e => {
+  if (S.mode !== 'gsc' || renewing || Date.now() < renewAfter || !S.clientId) return;
+  if (tokenLeft() > 10 * 6e4) return;
+  if (e.target.closest('[data-a=reauth], #connForm, #inspForm')) return;
+  renewing = true;
+  const was = S.needAuth;
+  signIn(S.clientId).then(() => { S.needAuth = false; S.error = ''; updateChrome(); if (was) sync(); })
+    .catch(() => { renewAfter = Date.now() + 5 * 6e4; })
+    .finally(() => { renewing = false; });
+}, true);
+
+const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, inspect: vInspect, indexing: vIndexing, connect: vConnect };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('site-')) return { name: 'site', slug: h.slice(5) };
@@ -615,6 +719,7 @@ function switchMode(mode) {
   S.mode = mode; LS.set('mode', mode);
   P = mode === 'gsc' ? gscProvider() : demoProvider();
   S.sites = []; resetData(); loadPrefs();
+  S.sm = { rows: new Map(), loading: false, at: 0, open: new Set() };
 }
 
 async function connect(id) {
@@ -630,6 +735,11 @@ async function connect(id) {
 }
 
 const ACT = {
+  fpReset: () => { FP = { type: 'web', country: '', device: '', page: '' }; drawFP(); },
+  fpCancel: () => closeFP(),
+  fpApply: () => applyFilt(FP),
+  smRefresh: () => loadSitemaps(true),
+  smToggle: el => { const u = el.dataset.u, o = S.sm.open; o.has(u) ? o.delete(u) : o.add(u); render(); },
   dp: () => openDP(),
   dpPreset: el => { const k = el.dataset.k; DP.preset = k === 'custom' ? 'custom' : +k; drawDP(); },
   dpCancel: () => closeDP(),
@@ -670,6 +780,11 @@ const CHG = {
   dpCS: el => { if (el.value) { DP.cs = el.value; drawDP(); } },
   dpCE: el => { if (el.value) { DP.ce = el.value; drawDP(); } },
   dpMode: el => { DP.mode = el.value; drawDP(); },
+  fpType: el => { FP.type = el.value; },
+  fpCountry: el => { FP.country = el.value; },
+  fpDevice: el => { FP.device = el.value; },
+  fpPage: el => { FP.page = el.value; },
+  showUpd: el => { S.showUpd = el.checked; LS.set('showUpd', S.showUpd); render(); },
   mvMin: el => { S.mv.min = Math.max(0, +el.value || 0); LS.set('mv', S.mv); render(); },
   arMetric: el => { S.rule.metric = el.value; saveRule(); },
   arDrop: el => { S.rule.drop = Math.min(100, Math.max(1, +el.value || 30)); saveRule(); },
@@ -725,7 +840,7 @@ function addTag(name) {
 // ---------- command palette ----------
 let palIdx = 0, palItems = [];
 function openPal() { $('pal').hidden = false; $('palQ').value = ''; palIdx = 0; palRender(); $('palQ').focus(); }
-function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; if (DP) closeDP(); }
+function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; if (DP) closeDP(); if (FP) closeFP(); }
 function palRender() {
   const q = $('palQ').value.toLowerCase().trim();
   const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['Inspect URL', '#inspect'], ['Connect and settings', '#connect']];
@@ -778,8 +893,13 @@ function setTheme(t) {
   render();
 }
 $('theme').addEventListener('click', () => { const order = ['auto', 'light', 'dark'], cur = document.documentElement.dataset.theme || 'auto'; setTheme(order[(order.indexOf(cur) + 1) % 3]); });
-$('openDP').addEventListener('click', () => $('dp').hidden ? openDP() : closeDP());
-document.addEventListener('pointerdown', e => { if (DP && !e.target.closest('#dp, #openDP')) closeDP(); });
+$('openDP').addEventListener('click', () => $('dp').hidden ? (closeFP(), openDP()) : closeDP());
+$('openFP').addEventListener('click', () => $('fp').hidden ? openFP() : closeFP());
+document.addEventListener('pointerdown', e => {
+  if (DP && !e.target.closest('#dp, #openDP')) closeDP();
+  if (FP && !e.target.closest('#fp, #openFP')) closeFP();
+});
+$('fp').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { FP.page = e.target.value; applyFilt(FP); } });
 addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 addEventListener('claude:export', e => {
   if (route().name === 'sites') e.detail.setRows('#list', siteRows());
@@ -791,7 +911,7 @@ function boot(saved = {}) {
   S.q = saved.q || ''; S.inspect.text = saved.insp || '';
   if (S.range.preset !== 'custom' && !PERIODS.some(p => p[0] === S.range.preset)) S.range = { preset: 28, start: '', end: '' };
   if (!CMPS.some(c => c[0] === S.cmp.mode)) S.cmp = { mode: 'prev', start: '', end: '' };
-  updatePeriodBtn();
+  updatePeriodBtn(); updateFiltBtn();
   { const t = document.documentElement.dataset.theme || 'auto'; const [label, icon] = THEMES[t]; $('theme').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`; $('theme').title = label + ' (click to switch)'; $('theme').setAttribute('aria-label', label + ', click to switch'); }
   loadPrefs();
   render();

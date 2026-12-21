@@ -23,9 +23,12 @@
       <a href="#movers" data-r="movers">Movers</a>
       <a href="#alerts" data-r="alerts">Alerts<b id="alertN" hidden></b></a>
       <a href="#inspect" data-r="inspect">Inspect URL</a>
+      <a href="#indexing" data-r="indexing">Indexing</a>
     </nav>
     <div class="tools">
       <button class="ghost find" id="openPal" type="button">Find site <kbd>Ctrl K</kbd></button>
+      <div class="dpw"><button class="ghost fbtn" id="openFP" type="button" aria-haspopup="dialog">Filters</button>
+        <div class="dp fp" id="fp" role="dialog" aria-label="Filters" hidden></div></div>
       <div class="dpw"><button class="ghost period" id="openDP" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Date range and comparison"><span id="period"></span></button>
         <div class="dp" id="dp" role="dialog" aria-label="Date range" hidden></div></div>
       <button class="ghost icon" id="refresh" type="button" title="Refresh data" aria-label="Refresh data">

@@ -14,6 +14,7 @@ let token = null, exp = 0;
 try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp } = { token: t.t, exp: t.exp }); } catch {}
 
 export const hasToken = () => !!token && Date.now() < exp;
+export const tokenLeft = () => token ? exp - Date.now() : -1;
 
 function loadGIS() {
   return new Promise((res, rej) => {
@@ -71,6 +72,14 @@ async function api(url, body, tries = 0) {
   return r.json();
 }
 
+// f: { type, country, device, page } from the filter bar. Empty fields mean no filter.
+function withFilter(body, f = {}) {
+  const filters = [];
+  if (f.country) filters.push({ dimension: 'country', operator: 'equals', expression: f.country.toLowerCase() });
+  if (f.device) filters.push({ dimension: 'device', operator: 'equals', expression: f.device });
+  if (f.page) filters.push({ dimension: 'page', operator: 'contains', expression: f.page });
+  return { ...body, type: f.type || 'web', ...(filters.length ? { dimensionFilterGroups: [{ groupType: 'and', filters }] } : {}) };
+}
 const sa = (site, body) => api(`${WM}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, body).then(j => j.rows || []);
 
 export function gscProvider() {
@@ -82,14 +91,15 @@ export function gscProvider() {
       return (j.siteEntry || []).filter(s => s.permissionLevel !== 'siteUnverifiedUser')
         .sort((a, b) => a.siteUrl.localeCompare(b.siteUrl));
     },
-    async daily(site, start, end) {
-      const rows = await sa(site, { startDate: start, endDate: end, dimensions: ['date'], rowLimit: 25000, type: 'web' });
+    async daily(site, start, end, f) {
+      const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['date'], rowLimit: 25000 }, f));
       return rows.map(r => ({ date: r.keys[0], c: r.clicks, i: r.impressions, p: r.position }));
     },
-    async breakdown(site, dim, start, end, limit = 1000) {
-      const rows = await sa(site, { startDate: start, endDate: end, dimensions: [dim], rowLimit: limit, type: 'web' });
+    async breakdown(site, dim, start, end, f, limit = 1000) {
+      const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: [dim], rowLimit: limit }, f));
       return rows.map(r => ({ key: r.keys[0], c: r.clicks, i: r.impressions, ctr: r.ctr, p: r.position }));
     },
+    sitemaps: site => api(`${WM}/sites/${encodeURIComponent(site)}/sitemaps`).then(j => j.sitemap || []),
     inspect: (site, url) => api(INSPECT, { inspectionUrl: url, siteUrl: site, languageCode: 'en-US' }),
   };
 }

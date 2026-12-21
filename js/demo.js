@@ -80,6 +80,16 @@ function keysFor(site, tag, dim) {
   return keys;
 }
 
+// Filters shrink the made-up numbers by a stable share, so the UI reacts the way it would on real data.
+function share(site, f = {}) {
+  let k = 1;
+  if (f.type && f.type !== 'web') k *= { image: 0.12, video: 0.05, news: 0.08, discover: 0.2, googleNews: 0.04 }[f.type] ?? 0.1;
+  if (f.device) k *= { MOBILE: 0.62, DESKTOP: 0.34, TABLET: 0.04 }[f.device] ?? 0.3;
+  if (f.country) k *= 0.15 + rng(hash(site + f.country))() * 0.5;
+  if (f.page) k *= 0.05 + rng(hash(site + f.page))() * 0.3;
+  return k;
+}
+
 export function demoProvider() {
   const end = addDays(today(), -2);
   const series = new Map(), tagOf = new Map(SITES);
@@ -88,13 +98,15 @@ export function demoProvider() {
     id: 'demo',
     defaultTags: () => Object.fromEntries(SITES.map(([u, t]) => [u, [t]])),
     async listSites() { await sleep(150); return SITES.map(([u]) => ({ siteUrl: u, permissionLevel: 'siteOwner' })); },
-    async daily(site, a, b) {
+    async daily(site, a, b, f) {
       await sleep(15 + Math.random() * 50);
-      return get(site).filter(x => x.date >= a && x.date <= b);
+      const k = share(site, f);
+      return get(site).filter(x => x.date >= a && x.date <= b).map(x => k === 1 ? x : { ...x, c: Math.round(x.c * k), i: Math.round(x.i * k) });
     },
-    async breakdown(site, dim, a, b) {
+    async breakdown(site, dim, a, b, f) {
       await sleep(250);
-      const days = get(site).filter(x => x.date >= a && x.date <= b);
+      const k = share(site, f);
+      const days = get(site).filter(x => x.date >= a && x.date <= b).map(x => ({ ...x, c: Math.round(x.c * k) }));
       const total = days.reduce((s, x) => s + x.c, 0);
       const keys = keysFor(site, tagOf.get(site), dim), r = rng(hash(site + dim + a));
       const fixed = rng(hash(site + dim + 'fixed'));
@@ -106,6 +118,19 @@ export function demoProvider() {
         const i = Math.round(c / (meta[j].ctr * (0.8 + r() * 0.4)) + r() * 40);
         return { key, c, i, ctr: i ? c / i : 0, p: +(meta[j].pos * (0.85 + r() * 0.3)).toFixed(1) };
       }).filter(x => x.i > 0);
+    },
+    async sitemaps(site) {
+      await sleep(120 + Math.random() * 200);
+      const r = rng(hash(site + 'sm')), host = site.replace(/^sc-domain:/, 'https://').replace(/\/?$/, '/');
+      const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+      const n = 1 + Math.floor(r() * 3), out = [];
+      for (let j = 0; j < n; j++) {
+        const urls = Math.round(20 + r() * 3000), bad = r() < 0.05;
+        out.push({ path: host + (j ? `sitemap-${['posts', 'pages', 'products'][j - 1]}.xml` : 'sitemap.xml'), lastSubmitted: ago(30 + r() * 300), lastDownloaded: ago(r() * (bad ? 40 : 6)),
+          isPending: r() < 0.05, isSitemapsIndex: false, type: 'sitemap', warnings: String(r() < 0.2 ? Math.ceil(r() * 12) : 0), errors: String(bad ? Math.ceil(r() * 5) : 0),
+          contents: [{ type: 'web', submitted: String(urls), indexed: '0' }] });
+      }
+      return r() < 0.06 ? [] : out;
     },
     async inspect(site, url) {
       await sleep(400 + Math.random() * 500);

@@ -201,3 +201,14 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .dpn{font-size:13px;margin:0}
 @media (max-width:560px){.dpp{grid-template-columns:1fr}.dpl{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}}
 .icon svg{width:18px;height:18px}
+/* Google update bands */
+.chart .ev{fill:var(--ink);opacity:.06}.chart .ev.spam{fill:var(--down);opacity:.08}.chart .ev.core{fill:var(--accent);opacity:.08}
+.chart .evl{font-size:11px;fill:var(--mute);font-weight:600}
+.tip .evt{font-size:12px;font-weight:700;color:var(--accent);margin-top:4px}.tip .evt.spam{color:var(--down)}
+/* filters */
+.fbtn svg{width:16px;height:16px}.fbtn.on{border-color:var(--accent)}
+.fbtn .cnt{background:var(--accent);color:#fff;border-radius:99px;font-size:12px;padding:0 7px}
+.dp.fp{width:min(340px,calc(100vw - 24px))}
+.fpp{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.fpp .f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.t tr.sub td{font-size:14px;background:var(--panel2)}

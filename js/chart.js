@@ -28,7 +28,7 @@ export function spark(series, w = 300, h = 56) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
 }
 
-// cfg: { dates, prevDates?, series: [{ label, color, values, prev?, f, invert }] }
+// cfg: { dates, prevDates?, events?: [{ name, kind, start, end }], series: [{ label, color, values, prev?, f, invert }] }
 // Returns a cleanup function.
 export function drawChart(host, cfg) {
   if (!host) return () => {};
@@ -36,6 +36,12 @@ export function drawChart(host, cfg) {
   const svg = host.querySelector('svg'), tip = host.querySelector('.tip');
   const n = cfg.dates.length;
   let geo = null;
+  const evs = (cfg.events || []).map(ev => {
+    const a = cfg.dates.findIndex(d => d >= ev.start);
+    let b = -1;
+    for (let i = n - 1; i >= 0; i--) if (!ev.end || cfg.dates[i] <= ev.end) { b = i; break; }
+    return a < 0 || b < a ? null : { ...ev, a, b };
+  }).filter(Boolean);
 
   const draw = () => {
     const W = host.clientWidth || 600, H = host.clientHeight || 300, pl = 4, pr = 4, pt = 10, pb = 26;
@@ -46,6 +52,13 @@ export function drawChart(host, cfg) {
     for (let i = 0; i < n; i += every) {
       const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : x(i) > W - 40 ? 'end' : 'middle';
       out += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="${anchor}">${esc(shortDate(cfg.dates[i]))}</text>`;
+    }
+    // Shaded bands for Google updates that overlap the visible dates.
+    const half = n < 2 ? 12 : (W - pl - pr) / (n - 1) / 2;
+    for (const ev of evs) {
+      const a = Math.max(0, x(ev.a) - half), b = Math.min(W - pr, x(ev.b) + half);
+      out += `<rect class="ev ${ev.kind}" x="${a}" y="${pt}" width="${Math.max(2, b - a)}" height="${H - pt - pb}"><title>${esc(ev.name)}</title></rect>`;
+      if (b - a > 60) out += `<text class="evl" x="${a + 4}" y="${pt + 12}">${esc(ev.name.replace(/ update$/, ''))}</text>`;
     }
     for (const s of cfg.series) {
       const all = clean([...s.values, ...(s.prev || [])]);
@@ -78,6 +91,7 @@ export function drawChart(host, cfg) {
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx);
     tip.innerHTML = `<b>${esc(longDate(cfg.dates[i]))}</b>` + cfg.series.map(s =>
       `<div style="--c:${s.color}"><span><i></i>${esc(s.label)}</span><span>${esc(s.f(s.values[i]))}${s.prev && i < s.prev.length ? ` <em>/ ${esc(s.f(s.prev[i]))}</em>` : ''}</span></div>`).join('') +
+      evs.filter(ev => i >= ev.a && i <= ev.b).map(ev => `<div class="evt ${ev.kind}">${esc(ev.name)}</div>`).join('') +
       (cfg.prevDates?.[i] ? `<div><em>vs ${esc(shortDate(cfg.prevDates[i]))}</em></div>` : '');
     tip.hidden = false;
     const tw = tip.offsetWidth;
