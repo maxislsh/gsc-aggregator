@@ -1,6 +1,6 @@
 // Demo data: made-up properties with believable GA4 numbers, so the app works before
 // anyone signs in. Same shape as ga.js returns. Seeded, so numbers stay put between loads.
-import { range, parse } from './util.js?v=202612211421';
+import { range, parse } from './util.js?v=202612220914';
 
 const PROPS = [
   ['northwind-dental.com', 'Northwind Clinics', 2600, 0.045, 160, 'USD'],

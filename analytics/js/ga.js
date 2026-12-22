@@ -102,7 +102,7 @@ export const AI_RE = '(chatgpt|openai|perplexity|gemini\\.google|bard\\.google|c
 // extra: more conditions, [{ field, regex }] or [{ field, value }].
 function filterOf(f = {}, extra = []) {
   const ex = [];
-  for (const x of extra) ex.push({ filter: { fieldName: x.field, stringFilter: x.regex ? { value: x.regex, matchType: 'PARTIAL_REGEX', caseSensitive: false } : { value: x.value, matchType: 'EXACT' } } });
+  for (const x of extra) ex.push({ filter: { fieldName: x.field, stringFilter: x.regex ? { value: x.regex, matchType: 'PARTIAL_REGEXP', caseSensitive: false } : { value: x.value, matchType: 'EXACT' } } });
   const eq = (fieldName, value) => ex.push({ filter: { fieldName, stringFilter: { value, matchType: 'EXACT' } } });
   if (f.channel) eq('sessionDefaultChannelGroup', f.channel);
   if (f.device) eq('deviceCategory', f.device);

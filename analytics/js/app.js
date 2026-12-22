@@ -1,12 +1,12 @@
 // Pulsedeck: Google Analytics 4 for many properties at once, in the browser.
 // Views are plain template strings; English is the source text and i18n.js translates it.
-import { esc, fmt, iso, addDays, today, range, shortDate, longDate, parse, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale, slug } from './util.js?v=202612211421';
-import { spark, drawChart } from './chart.js?v=202612211421';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211421';
-import { gaProvider, signIn, signOut, hasToken, hasScope, hasGSC, AuthError, GscAuthError, AI_RE, GSC_SCOPE } from './ga.js?v=202612211421';
-import { demoProvider } from './demo.js?v=202612211421';
-import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612211421';
-import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612211421';
+import { esc, fmt, iso, addDays, today, range, shortDate, longDate, parse, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale, slug } from './util.js?v=202612220914';
+import { spark, drawChart } from './chart.js?v=202612220914';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612220914';
+import { gaProvider, signIn, signOut, hasToken, hasScope, hasGSC, AuthError, GscAuthError, AI_RE, GSC_SCOPE } from './ga.js?v=202612220914';
+import { demoProvider } from './demo.js?v=202612220914';
+import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612220914';
+import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612220914';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
