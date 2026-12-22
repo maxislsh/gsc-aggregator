@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse, matcher } from './util.js?v=202612211421';
+import { addDays, today, parse, matcher } from './util.js?v=202612220849';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -34,6 +34,17 @@ const WORDS = {
   'Education': ['economics course', 'python bootcamp', 'learn english online', 'mba program', 'data science course', 'online school'],
   'Local services': ['emergency plumber', 'movers', 'solar panels install', 'first aid training', 'water heater repair', 'moving company'],
   'Media': ['best laptop', 'easy dinner recipes', 'trail running shoes', 'board game reviews', 'budget app', 'smartphone review'],
+};
+// Topics people search for that the made-up sites have no page about, for the Content gaps tab.
+const GAPS = {
+  'Clinics': ['porcelain veneers', 'porcelain veneers cost', 'how long do veneers last', 'invisible aligners', 'invisible aligners for adults', 'sports massage'],
+  'Tile installers': ['heated floor installation', 'heated floor installation cost', 'electric heated floor', 'pool mosaic', 'pool mosaic designs', 'marble polishing'],
+  'E-commerce': ['wool blanket', 'wool blanket king size', 'merino wool blanket', 'camping stove', 'camping stove for two', 'rain jacket'],
+  'Hotels': ['wedding venue', 'wedding venue by the sea', 'small wedding venue', 'conference room rental', 'dog friendly stay', 'cooking class'],
+  'Travel': ['airport transfer', 'airport transfer to city center', 'private airport transfer', 'lost luggage', 'student discount', 'minibus rental'],
+  'Education': ['corporate training', 'corporate training for teams', 'corporate training programs', 'scholarship', 'career advice', 'exam preparation'],
+  'Local services': ['drain cleaning', 'drain cleaning service', 'kitchen drain cleaning', 'piano transport', 'piano transport cost', 'ev charger setup'],
+  'Media': ['air fryer', 'air fryer temperature chart', 'air fryer vs oven', 'standing desk', 'standing desk height', 'noise cancelling headphones'],
 };
 const MODS = ['', 'near me', 'cost', 'price', 'best', 'reviews', 'how to choose', '2026', 'cheap', 'open now', 'online', 'top 10'];
 const COUNTRIES = ['usa', 'ukr', 'ita', 'gbr', 'deu', 'pol', 'can', 'fra', 'esp', 'nld', 'aus', 'ind'];
@@ -79,7 +90,7 @@ function keysFor(site, tag, dim) {
   const keys = [...set];
   if (dim === 'page') keys.unshift(host + '/');
   // A few branded queries, so the brand split has something to show.
-  if (dim === 'query') { const b = brandOf(site); keys.splice(2, 0, b, b + ' reviews'); keys.splice(9, 0, b + ' contact'); }
+  if (dim === 'query') { const b = brandOf(site); keys.splice(2, 0, b, b + ' reviews'); keys.splice(9, 0, b + ' contact'); keys.push(...(GAPS[tag] || [])); }
   return keys;
 }
 
@@ -118,7 +129,8 @@ export function demoProvider() {
       const pass = dim === 'query' ? matcher(f?.query) : dim === 'page' ? matcher(f?.page) : () => true;
       const keys = keysFor(site, tagOf.get(site), dim), r = rng(hash(site + dim + a));
       const fixed = rng(hash(site + dim + 'fixed'));
-      const meta = keys.map(() => ({ ctr: 0.01 + fixed() * 0.12, pos: 1 + fixed() * 30 }));
+      const gap = new Set(dim === 'query' ? GAPS[tagOf.get(site)] : []);
+      const meta = keys.map(key => { const x = fixed(), y = fixed(); return gap.has(key) ? { ctr: 0.002 + x * 0.004, pos: 16 + y * 25 } : { ctr: 0.01 + x * 0.12, pos: 1 + y * 30 }; });
       const w = keys.map((_, j) => (1 / (j + 1) ** 0.9) * (0.6 + r() * 0.8) * (r() < 0.06 ? 0 : 1));
       const sw = w.reduce((s, x) => s + x, 0) || 1;
       return keys.map((key, j) => {
@@ -159,13 +171,21 @@ export function demoProvider() {
     },
     async pairs(site, a, b, f) {
       const q = await this.breakdown(site, 'query', a, b, f), pages = keysFor(site, tagOf.get(site), 'page');
-      const r = rng(hash(site + 'pairs')), out = [];
-      q.forEach((row, j) => {
-        const n = r() < 0.18 ? 2 + Math.floor(r() * 2) : 1;
+      const r = rng(hash(site + 'pairs')), out = [], words = WORDS[tagOf.get(site)] || WORDS.Media, home = pages[0];
+      // A query goes to its own page, then to other pages on the same subject; with none, Google shows the home page.
+      const pagesFor = q => {
+        const w = words.find(x => q === x || q.startsWith(x + ' '));
+        if (!w) return [home];
+        const base = home + w.replace(/\s+/g, '-') + '/', own = base + (q.length > w.length ? q.slice(w.length + 1).replace(/\s+/g, '-') + '/' : '');
+        const same = pages.filter(x => x.startsWith(base));
+        return same.length ? [...same].sort((x, y) => (y === own) - (x === own) || x.length - y.length) : [home];
+      };
+      q.forEach(row => {
+        const to = pagesFor(row.key), n = Math.min(to.length, r() < 0.18 ? 2 + Math.floor(r() * 2) : 1);
         let left = 1;
         for (let k = 0; k < n; k++) {
           const share = k === n - 1 ? left : left * (0.35 + r() * 0.4); left -= share;
-          out.push({ q: row.key, page: pages[(j * 3 + k * 7) % pages.length], c: Math.round(row.c * share), i: Math.round(row.i * share), p: +(row.p + k * (1 + r() * 4)).toFixed(1) });
+          out.push({ q: row.key, page: to[k], c: Math.round(row.c * share), i: Math.round(row.i * share), p: +(row.p + k * (1 + r() * 4)).toFixed(1) });
         }
       });
       return out;

@@ -1,12 +1,13 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612211421';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612211421';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211421';
-import { demoProvider, brandOf } from './demo.js?v=202612211421';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612211421';
-import { UPDATES } from './updates.js?v=202612211421';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612211421';
-import { spark, drawChart } from './chart.js?v=202612211421';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612211421';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612220849';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612220849';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612220849';
+import { demoProvider, brandOf } from './demo.js?v=202612220849';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612220849';
+import { UPDATES } from './updates.js?v=202612220849';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612220849';
+import { spark, drawChart } from './chart.js?v=202612220849';
+import { findGaps } from './gaps.js?v=202612220849';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612220849';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -21,7 +22,7 @@ const M = [
 ];
 const MK = Object.fromEntries(M.map(m => [m.k, m]));
 const DIMS = [['query', 'Queries'], ['page', 'Pages'], ['groups', 'Page groups'], ['country', 'Countries'], ['device', 'Devices'], ['ai', 'AI']];
-const INS = [['newlost', 'New & lost'], ['opp', 'Almost top 3'], ['lowctr', 'Low CTR'], ['snip', 'Snippets'], ['cannib', 'Cannibalization'], ['decay', 'Decaying pages']];
+const INS = [['newlost', 'New & lost'], ['opp', 'Almost top 3'], ['lowctr', 'Low CTR'], ['snip', 'Snippets'], ['gaps', 'Content gaps'], ['cannib', 'Cannibalization'], ['decay', 'Decaying pages']];
 // Tabs computed from other data (insights and page groups) have a spec in INS_SPEC.
 const isIns = d => !!INS_SPEC[d];
 const SORTS = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['dclicks', 'Click change'], ['pclicks', 'Click change %'], ['name', 'Name']];
@@ -404,7 +405,7 @@ function bdVisible() {
   const name = r => D.dim === 'country' ? cName(r.key) : String(r.key);
   const val = r => D.sort.key === 'dc' ? r.c - (r.pc ?? 0) : D.sort.key === 'dp' ? (r.p && r.pp ? r.p - r.pp : 0) : D.sort.key === 'k' ? name(r) : r[D.sort.key] ?? -1;
   // Hidden rows (lost queries) only show in the tabs that are about them.
-  return (D.rows || []).filter(r => m(name(r)) && !(r.lost && D.dim !== 'newlost' && D.dim !== 'query' && D.dim !== 'page'))
+  return (D.rows || []).filter(r => (m(name(r)) || (D.dim === 'gaps' && r.qs.some(q => m(q.q)))) && !(r.lost && D.dim !== 'newlost' && D.dim !== 'query' && D.dim !== 'page'))
     .sort((a, b) => { const va = val(a), vb = val(b); return typeof va === 'string' ? D.sort.dir * va.localeCompare(vb) : D.sort.dir * (va - vb); });
 }
 const watched = (u, q) => S.watch.some(w => w.site === u && w.q === q);
@@ -418,7 +419,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612211421').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612220849').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -491,6 +492,13 @@ function loadIns(u, kind) {
         return { key: r.key, p: r.p, i: r.i, c: r.c, ctr: r.ctr, exp, miss: Math.round(expC - r.c), qs: qs.slice(0, 5) };
       }).filter(r => r.ctr < r.exp * 0.6 && r.miss >= 5);
     }
+    if (kind === 'gaps') {
+      // Pages are judged on everything they show for, so page and query filters apply only to the result.
+      const all = { ...S.filt, page: '', query: '' }, re = brandRe(u);
+      const [pairs, qs, pages] = await Promise.all([P.pairs(u, sp.start, sp.end, all, 50000), loadBd(u, 'query'), loadBd(u, 'page')]);
+      return findGaps(pairs, { pages: pages.map(r => r.key), totals: new Map(qs.filter(r => !r.lost).map(r => [r.key, r])), isBrand: q => !!re && re.test(q),
+        keepQuery: matcher(S.filt.query), keepPage: matcher(S.filt.page), ctr: expCtr, minImpr: 20 });
+    }
     if (kind === 'cannib') {
       const pairs = await P.pairs(u, sp.start, sp.end, S.filt), byQ = new Map();
       for (const x of pairs) { const g = byQ.get(x.q) || []; g.push(x); byQ.set(x.q, g); }
@@ -538,11 +546,24 @@ const INS_SPEC = {
     cols: [['k', 'Page'], ['c', 'AI clicks', fmt.int], ['dc', 'Δ clicks', dcF], ['i', 'AI impr.', fmt.int], ['di', 'Δ impr.', (v, r) => delta(r.i, r.pi, 'rel')], ['ctr', 'AI CTR', fmt.ctr], ['sh', 'Share of impr.', v => v == null ? '—' : fmt.ctr(v)]] },
   snip: { sort: 'miss', hint: 'Pages in the top 10 that get far fewer clicks than usual for their positions, with the queries they show for. Rewrite the title and description for those queries; check if a rich result or an AI answer takes the clicks.',
     cols: [['k', 'Page'], ['p', 'Position', fmt.pos], ['i', 'Impr.', fmt.int], ['c', 'Clicks', fmt.int], ['ctr', 'CTR', fmt.ctr], ['exp', 'Typical CTR', fmt.ctr], ['miss', 'Missed clicks', v => '≈' + fmt.int(v)]] },
+  gaps: { sort: 'gain', hint: 'Topics where the site shows in Google but not on the first page, and no page answers them well. Judged by page URLs and the queries each page shows for, without reading the pages, so check before you write. “Extra clicks” is roughly what position 5 would add.',
+    extra: () => brandRe(S.detail.site) ? '' : '<span class="muted hint">Add brand words above to leave brand queries out.</span>',
+    cols: [['k', 'Topic'], ['st', 'What to do', v => `<span class="nb gap ${v}">${GAP_DO[v]}</span>`], ['n', 'Queries', fmt.int], ['i', 'Impr.', fmt.int], ['c', 'Clicks', fmt.int], ['p', 'Position', fmt.pos], ['gain', 'Extra clicks', v => '+' + fmt.int(v)]] },
   cannib: { sort: 'i', hint: 'Queries where two or more pages of this site each get at least 10% of the impressions.',
     cols: [['k', 'Query'], ['n', 'Pages', fmt.int], ['i', 'Impr.', fmt.int], ['c', 'Clicks', fmt.int]] },
   decay: { sort: 'lostc', hint: 'Pages whose clicks fell week after week for the last 4 weeks of data, by at least 30%.',
     cols: [['k', 'Page'], ['w', '4 weeks'], ['c1', 'First week', fmt.int], ['c4', 'Last week', fmt.int], ['ch', 'Change', v => `<span class="d down">−${Math.abs(v * 100).toFixed(0)}%</span>`]] },
 };
+const GAP_DO = { new: 'Create a page', wrong: 'Promote the right page', weak: 'Rework the page' };
+function gapSub(r) {
+  const a = url => `<a href="${esc(url)}" target="_blank" rel="noopener">${pagePath(url)}</a>`;
+  const why = r.st === 'weak' ? `${t('The page is on topic but ranks past 20:', 'Страница по теме есть, но она дальше 20-го места:', 'Сторінка за темою є, але вона далі 20-го місця:')} ${a(r.page)}`
+    : r.st === 'wrong' ? `${t('Google shows', 'Google показывает', 'Google показує')} ${a(r.page)}, ${t('but this page fits better:', 'но лучше подходит', 'але краще підходить')} ${a(r.alt)}`
+    : r.home ? t('Google shows the home page, no page on this topic was found', 'Google показывает главную, отдельной страницы не нашлось', 'Google показує головну, окремої сторінки не знайшлося')
+    : `${t('Google shows a page about something else:', 'Google показывает страницу о другом:', 'Google показує сторінку про інше:')} ${a(r.page)}`;
+  const more = r.qs.length - 6;
+  return `<div class="gapw muted">${why}</div>${r.qs.length > 1 ? `<div class="pl">${r.qs.slice(1, 6).map(q => `<div><span>${starBtn(S.detail.site, q.q)}${esc(q.q)}</span><span class="muted">${fmt.int(q.i)} ${t('impr.', 'показов', 'показів')} · ${t('pos.', 'поз.', 'поз.')} ${fmt.pos(q.p)}</span></div>`).join('')}${more > 0 ? `<div class="muted">${t(`and ${more} more in the export`, `и ещё ${more} в экспорте`, `і ще ${more} в експорті`)}</div>` : ''}</div>` : ''}`;
+}
 const pagePath = k => esc(String(k).replace(/^https?:\/\/[^/]+/, '') || '/');
 function insHtml(kind) {
   const D = S.detail, spec = INS_SPEC[kind], hint = typeof spec.hint === 'function' ? spec.hint() : spec.hint;
@@ -554,7 +575,7 @@ function insHtml(kind) {
     if (k === 'k') {
       const main = kind === 'decay' || kind === 'snip' || kind === 'ai' ? `<a href="${esc(r.key)}" target="_blank" rel="noopener">${pagePath(r.key)}</a>`
         : kind === 'groups' ? `<b>${esc(r.key)}</b><div class="pl muted">${esc(r.rule || '')}</div>` : (kind === 'cannib' ? '' : starBtn(D.site, r.key)) + esc(r.key);
-      const sub = kind === 'snip' ? `<div class="pl">${r.qs.map(q => `<div><span>${starBtn(D.site, q.q)}${esc(q.q)}</span><span class="muted">${fmt.int(q.i)} ${t('impr.', 'показов', 'показів')} · ${t('pos.', 'поз.', 'поз.')} ${fmt.pos(q.p)} · CTR ${fmt.ctr(q.i ? q.c / q.i : 0)}</span></div>`).join('') || `<div class="muted">${t('Google hides the queries for this page.', 'Google скрывает запросы для этой страницы.', 'Google приховує запити для цієї сторінки.')}</div>`}</div>` : kind === 'cannib' ? `<div class="pl">${r.pages.map(x => `<div><a href="${esc(x.page)}" target="_blank" rel="noopener">${pagePath(x.page)}</a><span class="muted">${fmt.int(x.i)} ${t('impr.', 'показов', 'показів')} · ${t('pos.', 'поз.', 'поз.')} ${fmt.pos(x.p)}</span></div>`).join('')}</div>` : '';
+      const sub = kind === 'gaps' ? gapSub(r) : kind === 'snip' ? `<div class="pl">${r.qs.map(q => `<div><span>${starBtn(D.site, q.q)}${esc(q.q)}</span><span class="muted">${fmt.int(q.i)} ${t('impr.', 'показов', 'показів')} · ${t('pos.', 'поз.', 'поз.')} ${fmt.pos(q.p)} · CTR ${fmt.ctr(q.i ? q.c / q.i : 0)}</span></div>`).join('') || `<div class="muted">${t('Google hides the queries for this page.', 'Google скрывает запросы для этой страницы.', 'Google приховує запити для цієї сторінки.')}</div>`}</div>` : kind === 'cannib' ? `<div class="pl">${r.pages.map(x => `<div><a href="${esc(x.page)}" target="_blank" rel="noopener">${pagePath(x.page)}</a><span class="muted">${fmt.int(x.i)} ${t('impr.', 'показов', 'показів')} · ${t('pos.', 'поз.', 'поз.')} ${fmt.pos(x.p)}</span></div>`).join('')}</div>` : '';
       return `<td class="k">${main}${sub}</td>`;
     }
     if (k === 'w') return `<td class="sp">${spark([{ values: r.w, color: 'var(--down)', fill: true }], 110, 28)}</td>`;
@@ -846,6 +867,8 @@ function vSite(r) {
       anoms: anoms.map(a => ({ date: a.date, dir: a.dir, text: anomText(a) })), onPick: d => openWhy(u, d),
       series: M.filter(m => D.on[m.k]).map(m => ({ label: m.label, color: m.color, invert: m.invert, f: v => v == null ? '—' : m.f(v), values: seriesOf(x.days, m.k), prev: cmpOn ? seriesOf(x.prevDays, m.k) : null })),
     }));
+    // On phones the tab rows scroll sideways; keep the open tab in sight.
+    for (const b of view.querySelectorAll('.toolbar .seg .on')) b.parentElement.scrollLeft = b.offsetLeft - b.parentElement.offsetLeft - 40;
     if (S.mode !== 'demo') gaStrip(u, sp);
     if (brandRe(u)) loadBd(u, 'query').then(rows => { const el = $('brand'); if (el && D.site === u) el.innerHTML = brandHtml(u, rows); }).catch(() => {});
     if (D.rows) paintBd();
@@ -1453,10 +1476,10 @@ function saveRule() { LS.set('rule', S.rule); render(); }
 
 function bdRows() {
   const k = S.detail.dim;
-  const val = (r, c) => c === 'k' ? r.key : c === 'w' ? r.w.join(' ') : c === 'ctr' || c === 'exp' || c === 'share' ? pct(r[c]) : c === 'ch' ? (r[c] * 100).toFixed(0)
+  const val = (r, c) => c === 'k' ? r.key : c === 'w' ? r.w.join(' ') : c === 'ctr' || c === 'exp' || c === 'share' ? pct(r[c]) : c === 'st' && k === 'gaps' ? tr(GAP_DO[r.st]) : c === 'ch' ? (r[c] * 100).toFixed(0)
     : c === 'dc' ? r.c - (r.pc ?? 0) : c === 'di' ? r.i - (r.pi ?? 0) : c === 'sh' ? (r.sh == null ? '' : pct(r.sh)) : c === 'dp' ? (r.p && r.pp ? (r.p - r.pp).toFixed(1) : '') : c === 'p' ? (r.p ? (+r.p).toFixed(1) : '') : r[c] ?? '';
   if (isIns(k)) return bdVisible().map(r => Object.fromEntries(INS_SPEC[k].cols.filter(([c]) => c !== 'act' && (span().has || !['dc', 'dp', 'di'].includes(c))).map(([c, l]) => [l.replace('Δ', 'change ').toLowerCase().replace(/[^a-z0-9а-яіїєґ]+/gi, '_').replace(/^_|_$/g, '') || c, val(r, c)])
-    .concat(k === 'cannib' ? [['pages_list', r.pages.map(x => x.page).join(' ')]] : k === 'snip' ? [['top_queries', r.qs.map(q => q.q).join('; ')]] : k === 'groups' ? [['rule', r.rule]] : [])));
+    .concat(k === 'cannib' ? [['pages_list', r.pages.map(x => x.page).join(' ')]] : k === 'gaps' ? [['page_shown', r.page], ['better_page', r.alt], ['all_queries', r.qs.map(q => q.q).join('; ')]] : k === 'snip' ? [['top_queries', r.qs.map(q => q.q).join('; ')]] : k === 'groups' ? [['rule', r.rule]] : [])));
   return bdVisible().map(r => ({ [S.detail.dim]: S.detail.dim === 'country' ? cName(r.key) : r.key, ...(S.detail.dim === 'country' ? { code: r.key } : {}), clicks: r.c, clicks_prev: r.pc ?? '', impressions: r.i, ctr: (r.ctr * 100).toFixed(2), position: r.p ? r.p.toFixed(1) : '', position_prev: r.pp ? r.pp.toFixed(1) : '' })); }
 function siteRows() {
   return sorted(filtered(true)).map(s => { const x = st(s.siteUrl); return { site: s.siteUrl, tags: tagsOf(s.siteUrl).join('; '), clicks: x?.cur.clicks ?? '', clicks_prev: x?.prev.clicks ?? '', impressions: x?.cur.impressions ?? '', impressions_prev: x?.prev.impressions ?? '', ctr: x ? (x.cur.ctr * 100).toFixed(2) : '', position: x ? x.cur.position.toFixed(1) : '', position_prev: x ? x.prev.position.toFixed(1) : '' }; });

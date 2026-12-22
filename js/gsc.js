@@ -115,9 +115,15 @@ export function gscProvider() {
       const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['date'], rowLimit: 1000 }, f, [{ dimension: 'query', operator: 'equals', expression: q }]));
       return rows.map(r => ({ date: r.keys[0], c: r.clicks, i: r.impressions, p: r.position }));
     },
-    // Query and page together: for cannibalization.
-    async pairs(site, start, end, f) {
-      const rows = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: 5000 }, f));
+    // Query and page together: for cannibalization, snippets and content gaps. Google sorts by clicks and
+    // returns up to 25,000 rows a request, so queries without clicks come last and need a higher limit.
+    async pairs(site, start, end, f, limit = 5000) {
+      const rows = [], step = Math.min(limit, 25000);
+      while (rows.length < limit) {
+        const part = await sa(site, withFilter({ startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: step, startRow: rows.length }, f));
+        rows.push(...part);
+        if (part.length < step) break;
+      }
       return rows.map(r => ({ q: r.keys[0], page: r.keys[1], c: r.clicks, i: r.impressions, p: r.position }));
     },
     // AI Overviews and AI Mode (Google added this on 9 Dec 2026). No queries and no position here,
