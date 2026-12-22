@@ -7,6 +7,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Filters**: search type (web, image, video, news, Discover, Google News), country, device, page URL and query, applied everywhere. Text fields and search boxes take plain text, `/regex/`, or `!` to exclude.
 - **Google updates on charts**: confirmed core and spam updates are shaded on every chart (list in `js/updates.js`).
 - **Indexing**: sitemap status, submitted URLs, errors, warnings and when Google last read them, for every site.
+- **Speed**: Core Web Vitals (LCP, INP, CLS from real Chrome users) for every site and its top pages by clicks, phone or desktop, plus a Lighthouse test with the main fixes for any page. Needs a free Google API key, see below.
 - **Languages**: English, Ukrainian and Russian (`js/i18n.js`). Light, dark or system theme.
 - **Insights on each site**: queries almost in the top 3, queries with unusually low CTR, keyword cannibalization and pages losing clicks week after week.
 - **Page groups**: group pages by your own URL rules (or by first folder automatically) and see clicks, share and change per section; one click shows a section on all charts.
@@ -54,6 +55,14 @@ Tags, pins and settings live in `localStorage`. Nothing leaves your browser exce
 
 To spare teammates from pasting the client ID, put it in `js/config.js`. A client ID is not a secret.
 
+## Speed page: API key (one-time)
+
+1. In the same project enable the **Chrome UX Report API** and the **PageSpeed Insights API**.
+2. Under **Credentials** create an **API key**. Restrict it to these two APIs and to the website `https://<user>.github.io/*`.
+3. Paste it on the **Speed** page. To spare teammates from doing this, put it in `DEFAULT_PSI_KEY` in `js/config.js`: anyone can read it there, so keep the restrictions.
+
+Chrome UX Report allows 150 requests a minute, so 30 sites with 10 pages each take about two and a half minutes. Results are kept for a day.
+
 ## Run locally
 
 ES modules need an HTTP server (opening `file://` won't work):
@@ -70,6 +79,8 @@ index.html      shell: header, nav, overlays
 styles.css      all styles; light and dark follow the system
 js/app.js       state, views, routing, events
 js/gsc.js       OAuth + Search Console API client
+js/speed.js     Speed page: Core Web Vitals and Lighthouse
+js/psi.js       Chrome UX Report and PageSpeed Insights API client
 js/demo.js      deterministic demo data with the same shape as the API
 js/chart.js     SVG sparkline and interactive line chart
 js/store.js     localStorage / IndexedDB with fallbacks

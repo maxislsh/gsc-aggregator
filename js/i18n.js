@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612211421';
+import { setLocale } from './util.js?v=202612220849';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -19,7 +19,7 @@ const W = {
 
 const D = {
   ru: {
-    'Dashboard': 'Дашборд', 'Sites': 'Сайты', 'Movers': 'Движения', 'Alerts': 'Алерты', 'Inspect URL': 'Проверка URL', 'Indexing': 'Индексация',
+    'Dashboard': 'Дашборд', 'Sites': 'Сайты', 'Movers': 'Движения', 'Alerts': 'Алерты', 'Inspect URL': 'Проверка URL', 'Indexing': 'Индексация', 'Speed': 'Скорость',
     'Find site': 'Найти сайт', 'Filters': 'Фильтры', 'Demo data': 'Демо-данные', 'Search Console': 'Search Console', 'Reconnect Google': 'Переподключить Google',
     'Connect your Search Console': 'Подключить Search Console', 'Google session ended. Showing cached data.': 'Сессия Google закончилась. Показаны сохранённые данные.',
     'Dismiss': 'Скрыть', 'All': 'Все', 'Untagged': 'Без тега',
@@ -131,7 +131,7 @@ const D = {
     "Open in Pulsedeck": "Открыть в Pulsedeck",
   },
   uk: {
-    'Dashboard': 'Дашборд', 'Sites': 'Сайти', 'Movers': 'Зміни', 'Alerts': 'Алерти', 'Inspect URL': 'Перевірка URL', 'Indexing': 'Індексація',
+    'Dashboard': 'Дашборд', 'Sites': 'Сайти', 'Movers': 'Зміни', 'Alerts': 'Алерти', 'Inspect URL': 'Перевірка URL', 'Indexing': 'Індексація', 'Speed': 'Швидкість',
     'Find site': 'Знайти сайт', 'Filters': 'Фільтри', 'Demo data': 'Демо-дані', 'Search Console': 'Search Console', 'Reconnect Google': 'Перепідключити Google',
     'Connect your Search Console': 'Підключити Search Console', 'Google session ended. Showing cached data.': 'Сесія Google закінчилася. Показано збережені дані.',
     'Dismiss': 'Сховати', 'All': 'Усі', 'Untagged': 'Без тегу',
