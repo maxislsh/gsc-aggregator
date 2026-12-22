@@ -1,12 +1,12 @@
 // Pulsedeck: Google Analytics 4 for many properties at once, in the browser.
 // Views are plain template strings; English is the source text and i18n.js translates it.
-import { esc, fmt, iso, addDays, today, range, shortDate, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale } from './util.js?v=202612211406';
-import { spark, drawChart } from './chart.js?v=202612211406';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211406';
-import { gaProvider, signIn, signOut, hasToken, AuthError } from './ga.js?v=202612211406';
-import { demoProvider } from './demo.js?v=202612211406';
-import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612211406';
-import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612211406';
+import { esc, fmt, iso, addDays, today, range, shortDate, longDate, parse, change, pool, toCSV, download, hue, matcher, toXLSX, debounce, getLocale, slug } from './util.js?v=202612211421';
+import { spark, drawChart } from './chart.js?v=202612211421';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612211421';
+import { gaProvider, signIn, signOut, hasToken, hasScope, hasGSC, AuthError, GscAuthError, AI_RE, GSC_SCOPE } from './ga.js?v=202612211421';
+import { demoProvider } from './demo.js?v=202612211421';
+import { DEFAULT_CLIENT_ID, SERPDECK_URL } from './config.js?v=202612211421';
+import { LANGS, setLang, getLang, tr, t } from './i18n.js?v=202612211421';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -36,8 +36,36 @@ const S = {
   q: '',
   loading: false,
   stale: false,
+  tags: LS.get('tags', {}),          // property id -> clients; the GA account is the client until set
+  tag: LS.get('tag', ''),
+  rule: LS.get('rule', { m: 's', drop: 20, min: 100 }),
+  groups: LS.get('groups', {}),      // property id -> [{ name, re }]
+  funnel: LS.get('funnel', {}),      // property id -> [event names]
+  ai: new Map(),                     // property id -> { cur, prev } totals from AI assistants
 };
-const save = () => { LS.set('range', S.range); LS.set('filters', S.f); LS.set('pins', [...S.pins]); LS.set('sel', S.sel); LS.set('sort', S.sort); LS.set('layout', S.layout); };
+const save = () => { LS.set('range', S.range); LS.set('filters', S.f); LS.set('pins', [...S.pins]); LS.set('sel', S.sel); LS.set('sort', S.sort); LS.set('layout', S.layout); LS.set('tags', S.tags); LS.set('tag', S.tag); LS.set('rule', S.rule); LS.set('groups', S.groups); LS.set('funnel', S.funnel); };
+
+// ---------- clients ----------
+const clientsOf = pr => S.tags[pr.id]?.length ? S.tags[pr.id] : [pr.account];
+const vis = () => S.props.filter(p => !S.tag || clientsOf(p).includes(S.tag));
+function clientChips() {
+  const all = new Map();
+  for (const p of S.props) for (const c of clientsOf(p)) all.set(c, (all.get(c) || 0) + 1);
+  if (all.size < 2) return '';
+  return `<div class="chips"><button class="chip ${!S.tag ? 'on' : ''}" data-client="" type="button">All<span>${S.props.length}</span></button>${[...all].sort((a, b) => a[0].localeCompare(b[0])).map(([c, n]) =>
+    `<button class="chip ${S.tag === c ? 'on' : ''}" data-client="${esc(c)}" type="button"><span class="cn">${esc(c)}</span><span>${n}</span></button>`).join('')}</div>`;
+}
+function editClients(pr) {
+  const dlg = $('#dlg'), body = $('#dlgBody');
+  body.innerHTML = `<h2>Client</h2><p class="hint muted">Group properties by client. Several clients: separate with commas. Empty: use the Google Analytics account name.</p>
+    <input type="text" id="cl" style="width:100%" value="${esc((S.tags[pr.id] || []).join(', '))}" placeholder="${esc(pr.account)}">
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="ghost" id="dc" type="button">Cancel</button><button class="btn" id="dok" type="button">Save</button></div>`;
+  dlg.hidden = false; $('#cl').focus();
+  const close = () => { dlg.hidden = true; };
+  $('#dc').onclick = close; dlg.onclick = e => { if (e.target === dlg) close(); };
+  const ok = () => { const v = $('#cl').value.split(',').map(x => x.trim()).filter(Boolean); if (v.length) S.tags[pr.id] = [...new Set(v)]; else delete S.tags[pr.id]; save(); close(); render(); };
+  $('#dok').onclick = ok; $('#cl').onkeydown = e => { if (e.key === 'Enter') ok(); };
+}
 
 // ---------- dates ----------
 const PRESETS = [['7d', 'Last 7 days', 7], ['28d', 'Last 28 days', 28], ['90d', 'Last 90 days', 90], ['6m', 'Last 6 months', 182], ['12m', 'Last 12 months', 364], ['custom', 'Custom dates', 0]];
@@ -94,10 +122,24 @@ async function loadAll() {
   if (my !== loadId) return;
   S.loading = false; S.force = false;
   setTimeout(() => { prog.style.width = '0'; }, 400);
+  alertBadge();
   render();
+  loadAI(my);
+}
+const AIF = [{ field: 'sessionSource', regex: AI_RE }];
+const getTotal = (id, a, b, extra, tag) => cached(`t|${tag}|${id}|${a}|${b}|${fkey()}`, b, () => S.provider.total(id, a, b, S.f, extra));
+async function loadAI(my) {
+  const p = period();
+  S.ai = new Map();
+  await pool(S.props, 3, async pr => {
+    const [cur, prev] = await Promise.all([getTotal(pr.id, p.start, p.end, AIF, 'ai'), p.prev ? getTotal(pr.id, p.prev[0], p.prev[1], AIF, 'ai') : null]);
+    if (my === loadId) S.ai.set(pr.id, { cur, prev });
+  }, null, onErr);
+  if (my === loadId && (location.hash.startsWith('#dashboard') || !location.hash)) renderSoft();
 }
 function onErr(e, pr) {
   if (e instanceof AuthError) { S.stale = true; banner(); return; }
+  if (e instanceof GscAuthError) { toast(tr('Search Console is not connected')); return; }
   console.warn(pr?.name, e);
   toast((pr ? pr.name + ': ' : '') + tr(e.message));
 }
@@ -129,7 +171,7 @@ function kpis(cur, prev, revV, noRevDelta) {
     const on = S.sel.includes(k);
     const v = k === 'r' && revV != null ? revV : esc(m.f(cur[k]));
     return `<button class="kpi ${on ? 'sel' : 'off'}" data-kpi="${k}" style="--c:${m.color}" aria-pressed="${on}" type="button">
-      <span class="l"><i></i>${esc(m.label)}</span><span class="v">${v}</span>${prev && !(k === 'r' && noRevDelta) ? delta(cur[k], prev[k], m.rate) : ''}</button>`;
+      <span class="l"><i></i>${esc(m.label)}</span><span class="v${v.replace(/<[^>]*>/g, '').length > 10 ? ' long' : ''}">${v}</span>${prev && !(k === 'r' && noRevDelta) ? delta(cur[k], prev[k], m.rate) : ''}</button>`;
   }).join('')}</div>`;
 }
 
@@ -157,31 +199,33 @@ function mountChart(host, cfg) { cleanup.push(drawChart(host, cfg)); }
 
 // ---------- views ----------
 function dashboard() {
-  const ids = S.props.map(p => p.id);
+  const V = vis(), ids = V.map(p => p.id);
   const { cur, prev } = totals(ids), p = period();
   const hasPrev = !!p.prev;
-  const rows = S.props.map(pr => { const d = S.data.get(pr.id); return d && { pr, cur: d.cur.tot.s, prev: d.prev?.tot.s ?? 0 }; }).filter(Boolean);
+  const rows = V.map(pr => { const d = S.data.get(pr.id); return d && { pr, cur: d.cur.tot.s, prev: d.prev?.tot.s ?? 0 }; }).filter(Boolean);
   const moves = rows.map(r => ({ ...r, d: r.cur - r.prev })).sort((a, b) => b.d - a.d);
   const max = Math.max(1, ...moves.map(m => Math.abs(m.d)));
   const bar = m => `<a class="br" href="#p/${pnum(m.pr.id)}"><span class="nm">${avatar(m.pr.name)}<span>${esc(m.pr.name)}</span></span>
     <span class="track"><i style="left:0;width:${Math.abs(m.d) / max * 100}%;background:${m.d >= 0 ? 'var(--up)' : 'var(--down)'}"></i></span><span class="val">${m.d > 0 ? '+' : ''}${fmt.compact(m.d)} ${delta(m.cur, m.prev)}</span></a>`;
-  const rt = [...S.rt.entries()].map(([id, n]) => ({ pr: S.props.find(x => x.id === id), n })).filter(x => x.pr && x.n > 0).sort((a, b) => b.n - a.n);
+  const rt = [...S.rt.entries()].map(([id, n]) => ({ pr: V.find(x => x.id === id), n })).filter(x => x.pr && x.n > 0).sort((a, b) => b.n - a.n);
   const rtMax = Math.max(1, ...rt.map(x => x.n));
   view.innerHTML = `
-    <div class="head"><div><h1>All properties</h1><p class="sub">${esc(t(`${S.props.length} properties · ${periodText()}`, `Ресурсов: ${S.props.length} · ${periodText()}`, `Ресурсів: ${S.props.length} · ${periodText()}`))}${filterNote()}</p></div></div>
+    <div class="head"><div><h1>${S.tag ? `<span class="pname">${esc(S.tag)}</span>` : 'All properties'}</h1><p class="sub">${esc(t(`${V.length} properties · ${periodText()}`, `Ресурсов: ${V.length} · ${periodText()}`, `Ресурсів: ${V.length} · ${periodText()}`))}${filterNote()}</p></div></div>
+    ${clientChips()}${alertStrip(V)}
     ${kpis(cur, hasPrev ? prev : null, revHTML(cur.rev), Object.keys(cur.rev).length > 1 || Object.keys(prev.rev).length > 1)}
     <div class="panel"><h2>Daily performance</h2><div class="chartbox" id="ch"></div></div>
     <div class="two">
       ${hasPrev ? `<div class="panel"><h2>Biggest gains</h2><div class="bars">${moves.filter(m => m.d > 0).slice(0, 8).map(bar).join('') || '<p class="muted">No property grew this period.</p>'}</div></div>
       <div class="panel"><h2>Biggest drops</h2><div class="bars">${moves.filter(m => m.d < 0).reverse().slice(0, 8).map(bar).join('') || '<p class="muted">No property dropped this period.</p>'}</div></div>` : ''}
       <div class="panel"><h2>On the sites right now</h2><p class="hint muted">Users active in the last 30 minutes.</p><div class="bars">${rt.slice(0, 10).map(x => `<a class="br" href="#p/${pnum(x.pr.id)}"><span class="nm">${avatar(x.pr.name)}<span>${esc(x.pr.name)}</span></span><span class="track"><i style="left:0;width:${x.n / rtMax * 100}%;background:var(--accent)"></i></span><span class="val">${fmt.int(x.n)}</span></a>`).join('') || `<p class="muted">${S.rt.size ? 'Nobody online at the moment.' : 'Loading…'}</p>`}</div></div>
-      <div class="panel"><h2>Key events by property</h2><div class="bars">${keBars()}</div></div>
+      <div class="panel"><h2>Key events by property</h2><div class="bars">${keBars(V)}</div></div>
+      <div class="panel"><h2>Traffic from AI assistants</h2><p class="hint muted">ChatGPT, Perplexity, Gemini, Copilot, Claude, DeepSeek and others, by session source.</p>${aiPanel(V)}</div>
     </div>`;
   if (rows.length) mountChart($('#ch'), chartCfg(sumRows(ids, 'cur'), hasPrev ? sumRows(ids, 'prev') : null));
   else $('#ch').innerHTML = `<p class="empty">${S.loading ? 'Loading…' : 'No data for this period.'}</p>`;
 }
-function keBars() {
-  const list = S.props.map(pr => ({ pr, d: S.data.get(pr.id)?.cur.tot })).filter(x => x.d?.k).sort((a, b) => b.d.k - a.d.k).slice(0, 8);
+function keBars(V) {
+  const list = V.map(pr => ({ pr, d: S.data.get(pr.id)?.cur.tot })).filter(x => x.d?.k).sort((a, b) => b.d.k - a.d.k).slice(0, 8);
   const max = Math.max(1, ...list.map(x => x.d.k));
   return list.map(x => `<a class="br" href="#p/${pnum(x.pr.id)}"><span class="nm">${avatar(x.pr.name)}<span>${esc(x.pr.name)}</span></span><span class="track"><i style="left:0;width:${x.d.k / max * 100}%;background:var(--accent)"></i></span><span class="val">${fmt.compact(x.d.k)} <span class="muted">${pct(x.d.k / x.d.s)}</span></span></a>`).join('') || '<p class="muted">No key events yet. Mark events as key events in GA4 Admin.</p>';
 }
@@ -196,7 +240,7 @@ const countryName = c => { try { dn = dn?.loc === getLocale() ? dn : Object.assi
 const SORTS = [['s', 'Sort: Sessions'], ['u', 'Sort: Users'], ['k', 'Sort: Key events'], ['kr', 'Sort: Key event rate'], ['ds', 'Sort: Session change %'], ['name', 'Sort: Name']];
 function propRows() {
   const m = matcher(S.q);
-  return S.props.filter(p => m(p.name + ' ' + p.account)).map(pr => {
+  return vis().filter(p => m(p.name + ' ' + clientsOf(p).join(' '))).map(pr => {
     const d = S.data.get(pr.id), c = d ? derive(d.cur.tot) : null, pv = d?.prev ? derive(d.prev.tot) : null;
     return { pr, d, c, pv, ds: c && pv ? change(c.s, pv.s) ?? 9e9 : 0 };
   }).sort((a, b) => {
@@ -213,7 +257,7 @@ function properties() {
   const card = r => {
     const c = r.c;
     return `<div class="card"><div class="ch">${avatar(r.pr.name)}<a class="dom" href="#p/${pnum(r.pr.id)}">${esc(r.pr.name)}</a><button class="pin ${S.pins.has(r.pr.id) ? 'on' : ''}" data-pin="${esc(r.pr.id)}" type="button" title="${S.pins.has(r.pr.id) ? 'Unpin' : 'Pin to top'}">${PIN}</button></div>
-      <div class="muted acc">${esc(r.pr.account)}</div>
+      <div class="acc"><button class="addtag cl" data-edit="${esc(r.pr.id)}" type="button" title="Client"><span class="cn">${esc(clientsOf(r.pr).join(', '))}</span> ✎</button></div>
       ${c ? `<div class="mets">${['s', 'u', 'k', 'kr'].map(k => `<div class="met" style="--c:${M[k].color}"><div class="l"><i></i>${esc(M[k].label)}</div><div class="v">${esc(M[k].f(c[k]))}</div>${r.pv ? delta(c[k], r.pv[k], M[k].rate) : ''}</div>`).join('')}</div>
       ${spark([{ values: r.d.cur.rows.map(x => x.s), color: 'var(--clicks)', fill: true }, { values: r.d.cur.rows.map(x => x.k), color: 'var(--accent)' }])}` : `<p class="muted">${S.loading ? 'Loading…' : 'No data'}</p>`}</div>`;
   };
@@ -226,20 +270,23 @@ function properties() {
       <select id="sort" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}" ${S.sort.k === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <div class="seg"><button data-layout="cards" class="${S.layout === 'cards' ? 'on' : ''}" type="button">Cards</button><button data-layout="table" class="${S.layout === 'table' ? 'on' : ''}" type="button">Table</button></div>
       <button class="ghost" id="exp" type="button">Export CSV</button><button class="ghost" id="expx" type="button">Excel</button></div>
+    ${clientChips()}
     ${rows.length ? (S.layout === 'table' ? table : `<div class="cards">${rows.map(card).join('')}</div>`) : '<p class="empty">No properties match.</p>'}`;
   const q = $('#q');
   q.addEventListener('input', debounce(() => { S.q = q.value; const pos = q.selectionStart; properties(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }, 200));
   $('#sort').onchange = e => { S.sort = { k: e.target.value, dir: e.target.value === 'name' ? 1 : -1 }; save(); properties(); };
   view.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => { S.layout = b.dataset.layout; save(); properties(); });
   view.querySelectorAll('th[data-a]').forEach(h => h.onclick = () => { const k = h.dataset.a; S.sort = { k, dir: S.sort.k === k ? -S.sort.dir : k === 'name' ? 1 : -1 }; save(); properties(); });
-  const flat = () => rows.map(r => ({ property: r.pr.name, account: r.pr.account, id: pnum(r.pr.id), sessions: r.c?.s ?? '', sessions_before: r.pv?.s ?? '', users: r.c?.u ?? '', key_events: r.c?.k ?? '', key_event_rate: r.c ? +(r.c.kr * 100).toFixed(2) : '', revenue: r.c?.r ?? '', currency: r.d?.cur.cur ?? '', engagement_rate: r.c ? +(r.c.er * 100).toFixed(2) : '' }));
+  view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editClients(S.props.find(p => p.id === b.dataset.edit)));
+  const flat = () => rows.map(r => ({ property: r.pr.name, client: clientsOf(r.pr).join('; '), account: r.pr.account, id: pnum(r.pr.id), sessions: r.c?.s ?? '', sessions_before: r.pv?.s ?? '', users: r.c?.u ?? '', key_events: r.c?.k ?? '', key_event_rate: r.c ? +(r.c.kr * 100).toFixed(2) : '', revenue: r.c?.r ?? '', currency: r.d?.cur.cur ?? '', engagement_rate: r.c ? +(r.c.er * 100).toFixed(2) : '' }));
   $('#exp').onclick = () => download(`pulsedeck-properties-${period().start}.csv`, toCSV(flat()));
   $('#expx').onclick = () => download(`pulsedeck-properties-${period().start}.xlsx`, toXLSX(flat(), 'Properties'), '');
 }
 
 const TABS = [
   ['channels', 'Channels', 'sessionDefaultChannelGroup'], ['source', 'Source / medium', 'sessionSourceMedium'], ['landing', 'Landing pages', 'landingPage'],
-  ['pages', 'Pages', 'pagePath'], ['countries', 'Countries', 'countryId'], ['devices', 'Devices', 'deviceCategory'], ['events', 'Events', 'eventName'],
+  ['pages', 'Pages', 'pagePath'], ['groups', 'Page groups', 'landingPage'], ['countries', 'Countries', 'countryId'], ['devices', 'Devices', 'deviceCategory'], ['events', 'Events', 'eventName'],
+  ['funnel', 'Funnel', 'eventName'], ['ai', 'AI assistants', 'sessionSource'], ['seo', 'SEO → leads', null],
 ];
 const tabState = { q: '', sort: null };
 async function property(num, tab) {
@@ -249,19 +296,36 @@ async function property(num, tab) {
   const d = S.data.get(pr.id), p = period();
   const c = d && derive(d.cur.tot), pv = d?.prev && derive(d.prev.tot);
   view.innerHTML = `<div class="head"><div><h1>${avatar(pr.name)} <span class="pname">${esc(pr.name)}</span></h1><p class="sub"><span class="acc">${esc(pr.account)}</span> · ${esc(periodText())}${filterNote()}</p></div>
-      <div class="row"><a class="ghost" href="${gaLink(pr.id)}" target="_blank" rel="noopener">Open in Google Analytics ↗</a></div></div>
+      <div class="row"><span id="serpLink"></span><a class="ghost" href="${gaLink(pr.id)}" target="_blank" rel="noopener">Open in Google Analytics ↗</a></div></div>
     ${c ? kpis(c, pv, c.r ? esc(money(c.r, d.cur.cur)) : '—') : '<p class="muted">Loading…</p>'}
-    <div class="panel"><h2>Daily performance</h2><div class="chartbox" id="ch"></div></div>
+    <div class="panel"><h2>Daily performance</h2><div class="chartbox" id="ch"></div><div id="anoms"></div></div>
+    <div class="two"><div class="panel"><h2>Forecast for this month</h2><div id="fc"><p class="muted">Loading…</p></div></div>
+      <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Seasonality</h2><div class="seg sm" id="seasM">${['s', 'k'].map(k => `<button data-sm="${k}" class="${(S.seasM || 's') === k ? 'on' : ''}" type="button">${esc(M[k].label)}</button>`).join('')}</div></div><div id="seas"><p class="muted">Loading…</p></div></div></div>
     <div class="panel" style="margin-top:16px">
       <div class="toolbar"><div class="seg tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}" type="button">${esc(l)}</button>`).join('')}</div></div>
       ${!S.f.channel && ['landing', 'pages', 'source'].includes(tab) ? `<p class="hint muted">Tip: pick Organic Search in the channel filter to see which pages bring leads and sales from Google.</p>` : ''}
       <div id="tab"><p class="muted">Loading…</p></div></div>`;
-  if (d) mountChart($('#ch'), chartCfg(d.cur.rows, d.prev?.rows));
   view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabState.q = ''; tabState.sort = null; location.hash = `#p/${num}/${b.dataset.tab}`; });
+  view.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => { S.seasM = b.dataset.sm; view.querySelectorAll('[data-sm]').forEach(x => x.classList.toggle('on', x === b)); seasonality(pr); });
+  const here = () => { const [, n, t0] = location.hash.split('/'); return n === num && (TABS.some(x => x[0] === t0) ? t0 : 'channels') === tab; };
+  if (d) chartWithAnoms(pr, d, here);
+  forecast(pr, d, here); seasonality(pr); serpLink(pr);
   const dim = TABS.find(x => x[0] === tab)[2];
   try {
-    const [cur, prev] = await Promise.all([getBreak(pr.id, dim, p.start, p.end), p.prev ? getBreak(pr.id, dim, p.prev[0], p.prev[1]) : null]);
-    if (location.hash.split('/')[1] !== num || (location.hash.split('/')[2] || 'channels') !== tab) return;
+    if (tab === 'seo') return await seoTab(pr, d, here);
+    const extra = tab === 'ai' ? AIF : [];
+    const get = (a, b) => cached(`b|${pr.id}|${dim}|${a}|${b}|${fkey()}|${tab}`, b, () => S.provider.breakdown(pr.id, dim, a, b, S.f, 1000, extra));
+    const [cur, prev] = await Promise.all([get(p.start, p.end), p.prev ? get(p.prev[0], p.prev[1]) : null]);
+    if (!here()) return;
+    if (tab === 'groups') return groupsTab(pr, cur, prev, d?.cur.cur || '');
+    if (tab === 'funnel') return funnelTab(pr, cur, prev);
+    if (tab === 'ai') {
+      const lp = await cached(`b|${pr.id}|landingPage|${p.start}|${p.end}|${fkey()}|ai`, p.end, () => S.provider.breakdown(pr.id, 'landingPage', p.start, p.end, S.f, 500, AIF));
+      if (!here()) return;
+      renderTab(tab, cur, prev, d?.cur.cur || '', pr);
+      $('#tab').insertAdjacentHTML('beforeend', `<h2 style="margin-top:22px">Landing pages from AI assistants</h2>${miniTable(lp, 'Landing page', d?.cur.cur || '')}`);
+      return;
+    }
     renderTab(tab, cur, prev, d?.cur.cur || '', pr);
   } catch (e) { onErr(e); const el = $('#tab'); if (el) el.innerHTML = `<p class="muted">${esc(tr(e.message))}</p>`; }
 }
@@ -287,7 +351,7 @@ function renderTab(tab, cur, prev, currency, pr) {
       return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * st.dir;
     });
     const th = (k, l) => `<th data-a="${k}" class="${st.k === k ? 's' : ''}">${esc(l)}${st.k === k ? `<span aria-hidden="true">${st.dir < 0 ? ' ↓' : ' ↑'}</span>` : ''}</th>`;
-    const first = { channels: 'Channel', source: 'Source / medium', landing: 'Landing page', pages: 'Page', countries: 'Country', devices: 'Device', events: 'Event' }[tab];
+    const first = { channels: 'Channel', source: 'Source / medium', landing: 'Landing page', pages: 'Page', countries: 'Country', devices: 'Device', events: 'Event', ai: 'Source' }[tab];
     host.innerHTML = `<div class="toolbar"><input class="search" id="tq" type="search" placeholder="Search" value="${esc(tabState.q)}"><button class="ghost" id="texp" type="button">Export CSV</button><button class="ghost" id="texpx" type="button">Excel</button></div>
       <div class="scroll"><table class="t"><thead><tr>${th('key', first)}${cols.map(([k, l]) => th(k, l)).join('')}</tr></thead><tbody>
       ${list.slice(0, 500).map(r => `<tr><td class="k">${ev && r.k ? '<span class="ke" title="Key event">★</span> ' : ''}${esc(r.name)}</td>${cols.map(([k, , f]) =>
@@ -305,6 +369,282 @@ function renderTab(tab, cur, prev, currency, pr) {
 }
 const dur = s => { s = Math.round(s); const m = Math.floor(s / 60); return m ? `${m}${t('m', 'м', 'хв')} ${String(s % 60).padStart(2, '0')}${t('s', 'с', 'с')}` : `${s}${t('s', 'с', 'с')}`; };
 
+
+// ---------- alerts ----------
+function alerts(list) {
+  const r = S.rule, out = [];
+  for (const pr of list) {
+    const d = S.data.get(pr.id);
+    if (!d?.prev) continue;
+    const a = d.prev.tot[r.m] || 0, b = d.cur.tot[r.m] || 0;
+    if (a < (r.min || 0) || !a) continue;
+    const c = (b - a) / a;
+    if (c <= -(r.drop || 0) / 100) out.push({ pr, a, b, c });
+  }
+  return out.sort((x, y) => x.c - y.c);
+}
+function alertBadge() {
+  const n = alerts(S.props).length, b = $('#alertN');
+  if (b) { b.hidden = !n; b.textContent = n; }
+}
+function alertStrip(V) {
+  const list = alerts(V);
+  if (!list.length) return '';
+  return `<a class="banner err alertb" href="#alerts"><span>${esc(t(`${list.length} properties dropped`, `Ресурсов с падением: ${list.length}`, `Ресурсів із падінням: ${list.length}`))}: ${list.slice(0, 4).map(x => `<b class="cn">${esc(x.pr.name)}</b> ${delta(x.b, x.a)}`).join(', ')}${list.length > 4 ? ' …' : ''}</span></a>`;
+}
+function alertsPage() {
+  const p = period(), list = alerts(vis()), r = S.rule;
+  view.innerHTML = `<div class="head"><div><h1>Alerts</h1><p class="sub">${esc(periodText())}${filterNote()}</p></div></div>
+    ${clientChips()}
+    <div class="panel"><div class="row">
+      <label class="f">Metric<select id="am">${[['s', 'Sessions'], ['k', 'Key events'], ['u', 'Users'], ['r', 'Revenue']].map(([k, l]) => `<option value="${k}" ${r.m === k ? 'selected' : ''}>${esc(tr(l))}</option>`).join('')}</select></label>
+      <label class="f">Drop of at least, %<input type="number" id="ad" min="1" max="100" value="${r.drop}"></label>
+      <label class="f">Ignore properties under<input type="number" id="amin" min="0" value="${r.min}"></label></div>
+      <p class="hint muted" style="margin-top:10px">Compares the period with the one before. A property is flagged when the metric fell by at least this much; properties with less than the minimum before are left out. Unusual days are marked on each property's chart.</p></div>
+    <div class="panel" style="margin-top:16px">${!p.prev ? '<p class="muted">Alerts compare two periods. Pick a comparison in the header.</p>' : list.length ? `<div class="scroll"><table class="t"><thead><tr><th>Property</th><th>Before</th><th>Now</th><th>Change</th></tr></thead><tbody>${list.map(x =>
+      `<tr><td><a class="nm" href="#p/${pnum(x.pr.id)}">${avatar(x.pr.name)}${esc(x.pr.name)}</a></td><td>${fmt.int(x.a)}</td><td>${fmt.int(x.b)}</td><td>${delta(x.b, x.a)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">All quiet. Loosen the rule to see smaller moves.</p>'}</div>`;
+  const upd = () => { S.rule = { m: $('#am').value, drop: Math.max(1, +$('#ad').value || 20), min: Math.max(0, +$('#amin').value || 0) }; save(); alertBadge(); alertsPage(); bindKpis(); };
+  $('#am').onchange = upd; $('#ad').onchange = upd; $('#amin').onchange = upd;
+}
+
+// ---------- AI assistants ----------
+function aiPanel(V) {
+  if (!S.ai.size) return '<p class="muted">Loading…</p>';
+  const list = V.map(pr => ({ pr, x: S.ai.get(pr.id) })).filter(o => o.x?.cur.s > 0).sort((a, b) => b.x.cur.s - a.x.cur.s);
+  if (!list.length) return '<p class="muted">No visits from AI assistants this period.</p>';
+  const tot = list.reduce((a, o) => ({ s: a.s + o.x.cur.s, k: a.k + o.x.cur.k, ps: a.ps + (o.x.prev?.s || 0) }), { s: 0, k: 0, ps: 0 });
+  const all = V.reduce((a, pr) => a + (S.data.get(pr.id)?.cur.tot.s || 0), 0);
+  const max = Math.max(1, ...list.map(o => o.x.cur.s));
+  return `<p class="aitot"><b>${fmt.int(tot.s)}</b> ${esc(t('sessions', 'сеансов', 'сеансів'))} ${period().prev ? delta(tot.s, tot.ps) : ''} · <b>${fmt.int(tot.k)}</b> ${esc(t('key events', 'ключевых событий', 'ключових подій'))} · ${pct(all ? tot.s / all : 0)} ${esc(t('of all traffic', 'всего трафика', 'усього трафіку'))}</p>
+    <div class="bars">${list.slice(0, 8).map(o => `<a class="br" href="#p/${pnum(o.pr.id)}/ai"><span class="nm">${avatar(o.pr.name)}<span>${esc(o.pr.name)}</span></span><span class="track"><i style="left:0;width:${o.x.cur.s / max * 100}%;background:var(--impr)"></i></span><span class="val">${fmt.int(o.x.cur.s)} ${o.x.prev ? delta(o.x.cur.s, o.x.prev.s) : ''}</span></a>`).join('')}</div>`;
+}
+function miniTable(rows, first, currency) {
+  if (!rows.length) return '<p class="muted">Nothing here for this period.</p>';
+  return `<div class="scroll"><table class="t"><thead><tr><th>${esc(first)}</th><th>Sessions</th><th>Key events</th><th>Key event rate</th><th>Revenue</th></tr></thead><tbody>${rows.slice(0, 100).map(r =>
+    `<tr><td class="k">${esc(r.key)}</td><td>${fmt.int(r.s)}</td><td>${fmt.int(r.k)}</td><td>${pct(r.s ? r.k / r.s : 0)}</td><td>${r.r ? esc(money(r.r, currency)) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------- unusual days ----------
+// A day is unusual when it is at least 35% away from the median of the same weekday in the four weeks before.
+function anomalies(hist, from) {
+  const m = new Map(hist.map(r => [r.date, r.s])), out = [];
+  for (const r of hist) {
+    if (r.date < from) continue;
+    const base = [7, 14, 21, 28].map(k => m.get(addDays(r.date, -k))).filter(v => v != null).sort((a, b) => a - b);
+    if (base.length < 3) continue;
+    const med = base[Math.floor(base.length / 2)];
+    if (med < 20) continue;
+    const c = (r.s - med) / med;
+    if (Math.abs(c) >= 0.35) out.push({ date: r.date, dir: c > 0 ? 'up' : 'down', v: r.s, med, c });
+  }
+  return out;
+}
+async function chartWithAnoms(pr, d, here) {
+  const host = $('#ch');
+  let stop = drawChart(host, chartCfg(d.cur.rows, d.prev?.rows));
+  cleanup.push(() => stop());
+  const p = period();
+  try {
+    const h = await getDaily(pr.id, addDays(p.start, -28), p.end);
+    if (!here()) return;
+    const an = anomalies(fill(h.rows, addDays(p.start, -28), p.end), p.start);
+    if (!an.length) return;
+    const txt = a => `${tr('Sessions')} ${fmt.int(a.v)} ${t('vs usual', 'при обычных', 'при звичайних')} ${fmt.int(a.med)} (${a.c > 0 ? '+' : ''}${Math.round(a.c * 100)}%)`;
+    stop(); stop = drawChart(host, { ...chartCfg(d.cur.rows, d.prev?.rows), anoms: an.map(a => ({ date: a.date, dir: a.dir, text: txt(a) })) });
+    $('#anoms').innerHTML = `<div class="anoms"><span class="muted">${esc(t('Unusual days:', 'Необычные дни:', 'Незвичайні дні:'))}</span>${an.slice(-12).map(a => `<span class="chip an ${a.dir}" title="${esc(txt(a))}">${a.dir === 'up' ? '▲' : '▼'} ${esc(shortDate(a.date))} <span>${a.c > 0 ? '+' : ''}${Math.round(a.c * 100)}%</span></span>`).join('')}</div>`;
+  } catch (e) { if (!(e instanceof AuthError)) console.warn(e); }
+}
+
+// ---------- forecast and seasonality ----------
+const ymOf = s => s.slice(0, 7);
+async function forecast(pr, d, here) {
+  const el = () => $('#fc');
+  try {
+    const y = addDays(today(), -1), ms = today().slice(0, 8) + '01';
+    const me = iso(new Date(+today().slice(0, 4), +today().slice(5, 7), 0));
+    const lyS = addDays(ms, -364), lyE = addDays(me, -364);
+    const [mtd, last, ly] = await Promise.all([
+      ms <= y ? getTotal(pr.id, ms, y, [], 'mtd') : { s: 0, k: 0, r: 0 },
+      getDaily(pr.id, addDays(y, -27), y),
+      getTotal(pr.id, lyS, lyE, [], 'lym'),
+    ]);
+    if (!here() || !el()) return;
+    const rows = fill(last.rows, addDays(y, -27), y);
+    const wd = [0, 1, 2, 3, 4, 5, 6].map(w => { const xs = rows.filter(r => parse(r.date).getDay() === w); const n = xs.length || 1; return { s: xs.reduce((a, r) => a + r.s, 0) / n, k: xs.reduce((a, r) => a + r.k, 0) / n, r: xs.reduce((a, r) => a + r.r, 0) / n }; });
+    const rest = range(today(), me).map(x => wd[parse(x).getDay()]);
+    const fc = m => Math.round((mtd[m] || 0) + rest.reduce((a, o) => a + o[m], 0));
+    const done = range(ms, me).length - rest.length, all = range(ms, me).length;
+    const line = (m, f) => `<div class="fcr"><span class="l">${esc(M[m].label)}</span><span class="v">${esc(f(fc(m)))}</span><span class="muted">${esc(t('so far', 'уже', 'вже'))} ${esc(f(mtd[m] || 0))}</span><span>${ly[m] ? `${delta(fc(m), ly[m])} <span class="muted">${esc(t('vs last year', 'к прошлому году', 'до минулого року'))}</span>` : ''}</span></div>`;
+    el().innerHTML = `<div class="pbar" title="${done}/${all}"><i style="width:${done / all * 100}%"></i></div>
+      <p class="hint muted" style="margin:8px 0">${esc(t(`${done} of ${all} days done. The rest is projected from the last four weeks, weekday by weekday.`, `Прошло ${done} из ${all} дней. Остаток оценён по последним четырём неделям с учётом дня недели.`, `Минуло ${done} з ${all} днів. Решту оцінено за останніми чотирма тижнями з урахуванням дня тижня.`))}</p>
+      ${line('s', v => fmt.int(v))}${line('k', v => fmt.int(v))}${(mtd.r || ly.r) ? line('r', v => money(v, d?.cur.cur || '')) : ''}`;
+  } catch (e) { if (el()) el().innerHTML = `<p class="muted">${esc(tr(e.message))}</p>`; }
+}
+async function seasonality(pr) {
+  const el = () => $('#seas'), m = S.seasM || 's';
+  try {
+    const y = addDays(today(), -1), first = iso(new Date(+today().slice(0, 4) - 2, +today().slice(5, 7), 1));
+    const rows = await cached(`m|${pr.id}|${first}|${y}|${fkey()}`, y, () => S.provider.monthly(pr.id, first, y, S.f));
+    if (!el()) return;
+    const by = new Map(rows.map(r => [r.ym, r]));
+    const months = [];
+    for (let i = 11; i >= 0; i--) { const dt = new Date(+today().slice(0, 4), +today().slice(5, 7) - 1 - i, 1); months.push(dt); }
+    const key = dt => `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const data = months.map(dt => ({ dt, cur: by.get(key(dt))?.[m] || 0, ly: by.get(key(new Date(dt.getFullYear() - 1, dt.getMonth(), 1)))?.[m] || 0 }));
+    const max = Math.max(1, ...data.flatMap(x => [x.cur, x.ly]));
+    const W = 600, H = 190, bw = W / 12;
+    const mon = dt => dt.toLocaleDateString(getLocale(), { month: 'short' });
+    el().innerHTML = `<svg class="seas" viewBox="0 0 ${W} ${H + 22}" role="img" aria-label="Seasonality">${data.map((x, i) => {
+      const h1 = x.ly / max * H, h2 = x.cur / max * H, x0 = i * bw + bw * 0.14, w = bw * 0.34, last = i === 11;
+      return `<g><title>${esc(mon(x.dt))} ${x.dt.getFullYear()}: ${fmt.int(x.cur)}${last ? ' (' + esc(t('so far', 'пока', 'поки')) + ')' : ''} · ${x.dt.getFullYear() - 1}: ${fmt.int(x.ly)}</title>
+        <rect x="${x0}" y="${H - h1}" width="${w}" height="${h1}" rx="2" class="ly"/><rect x="${x0 + w + 2}" y="${H - h2}" width="${w}" height="${h2}" rx="2" class="cy${last ? ' part' : ''}"/>
+        <text x="${i * bw + bw / 2}" y="${H + 16}" text-anchor="middle" class="ax">${esc(mon(x.dt))}</text></g>`;
+    }).join('')}</svg><div class="mapl"><span><i style="background:var(--line)"></i>${esc(t('Year before', 'Год назад', 'Рік тому'))}</span><span><i style="background:var(--clicks)"></i>${esc(t('Last 12 months', 'Последние 12 месяцев', 'Останні 12 місяців'))}</span></div>`;
+  } catch (e) { if (el()) el().innerHTML = `<p class="muted">${esc(tr(e.message))}</p>`; }
+}
+
+// ---------- page groups ----------
+// Rules: "Name: /prefix/" or "Name: regex". Pages that match no rule fall into their first folder.
+function groupRules(pr) { return S.groups[pr.id] || []; }
+function groupOf(rules, path) {
+  for (const r of rules) {
+    try { if (/[\\^$*+?()[\]{}|]/.test(r.re) ? new RegExp(r.re, 'i').test(path) : path.startsWith(r.re)) return r.name; } catch {}
+  }
+  const f = (path.split('?')[0].match(/^\/[^/]+\//) || [path === '/' ? '/' : '(other)'])[0];
+  return f;
+}
+function groupsTab(pr, cur, prev, currency) {
+  const rules = groupRules(pr), agg = (rows) => { const m = new Map(); for (const r of rows || []) { const g = groupOf(rules, r.key), o = m.get(g) || { key: g, s: 0, u: 0, k: 0, r: 0, e: 0, n: 0 }; for (const k of ['s', 'u', 'k', 'r', 'e']) o[k] += r[k] || 0; o.n++; m.set(g, o); } return m; };
+  const a = agg(cur), b = prev ? agg(prev) : null, total = [...a.values()].reduce((x, o) => x + o.s, 0) || 1;
+  const list = [...a.values()].sort((x, y) => y.s - x.s);
+  $('#tab').innerHTML = `<div class="hintr row"><p class="hint muted">Landing pages grouped by your rules; pages that match none go by first folder.</p><button class="ghost sm" id="gedit" type="button">Edit groups</button></div>
+    <div class="scroll"><table class="t"><thead><tr><th>Group</th><th>Pages</th><th>Sessions</th><th>Share</th><th>Change</th><th>Key events</th><th>Key event rate</th><th>Revenue</th></tr></thead><tbody>${list.map(o =>
+      `<tr><td class="k"><b>${esc(o.key)}</b></td><td>${fmt.int(o.n)}</td><td>${fmt.int(o.s)}</td><td><span class="track mini"><i style="left:0;width:${o.s / total * 100}%;background:var(--clicks)"></i></span> ${pct(o.s / total)}</td><td>${b ? delta(o.s, b.get(o.key)?.s || 0) : ''}</td><td>${fmt.int(o.k)}</td><td>${pct(o.s ? o.k / o.s : 0)}</td><td>${o.r ? esc(money(o.r, currency)) : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing here for this period.</td></tr>'}</tbody></table></div>`;
+  $('#gedit').onclick = () => {
+    const dlg = $('#dlg'), body = $('#dlgBody');
+    body.innerHTML = `<h2>Page groups</h2><p class="hint muted">One group per line: name, colon, then a path prefix such as /blog/ or a regular expression such as ^/(services|prices)/. The first matching line wins.</p>
+      <textarea id="gtx" spellcheck="false" placeholder="Blog: /blog/&#10;Services: ^/(services|prices)/">${esc(rules.map(r => `${r.name}: ${r.re}`).join('\n'))}</textarea>
+      <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="ghost" id="dc" type="button">Cancel</button><button class="btn" id="dok" type="button">Save</button></div>`;
+    dlg.hidden = false;
+    const close = () => { dlg.hidden = true; };
+    $('#dc').onclick = close; dlg.onclick = e => { if (e.target === dlg) close(); };
+    $('#dok').onclick = () => {
+      const rs = $('#gtx').value.split('\n').map(l => { const i = l.indexOf(':'); return i > 0 ? { name: l.slice(0, i).trim(), re: l.slice(i + 1).trim() } : null; }).filter(r => r && r.name && r.re);
+      if (rs.length) S.groups[pr.id] = rs; else delete S.groups[pr.id];
+      save(); close(); groupsTab(pr, cur, prev, currency);
+    };
+  };
+}
+
+// ---------- funnel ----------
+function defaultSteps(rows) {
+  const has = n => rows.some(r => r.key === n);
+  const st = ['session_start'].filter(has);
+  for (const n of ['view_item', 'add_to_cart', 'begin_checkout', 'form_start']) if (has(n) && st.length < 3) st.push(n);
+  for (const r of rows.filter(r => r.k > 0).sort((a, b) => b.s - a.s)) if (!st.includes(r.key) && st.length < 5) st.push(r.key);
+  return st;
+}
+function funnelTab(pr, cur, prev) {
+  const steps = S.funnel[pr.id] || defaultSteps(cur);
+  const by = new Map(cur.map(r => [r.key, r])), pby = new Map((prev || []).map(r => [r.key, r]));
+  const vals = steps.map(n => ({ n, u: by.get(n)?.u || 0, pu: pby.get(n)?.u, key: by.get(n)?.k > 0 }));
+  const first = vals[0]?.u || 1;
+  $('#tab').innerHTML = `<p class="hint muted">Users who triggered each event in the period. It is not a strict sequence: GA4 counts every step on its own.</p>
+    <div class="row fsteps">${steps.map((n, i) => `<span class="chip on">${i + 1}. <span class="cn">${esc(n)}</span> <button class="x" data-rm="${i}" type="button" aria-label="Remove">×</button></span>`).join('')}
+      <select id="fadd" aria-label="Add step"><option value="">${esc(tr('+ Add step'))}</option>${cur.filter(r => !steps.includes(r.key)).map(r => `<option>${esc(r.key)}</option>`).join('')}</select>
+      ${S.funnel[pr.id] ? `<button class="ghost sm" id="freset" type="button">Reset</button>` : ''}</div>
+    <div class="funnel">${vals.map((v, i) => {
+      const prevU = i ? vals[i - 1].u : v.u, drop = i && prevU ? 1 - v.u / prevU : 0;
+      return `<div class="fs"><div class="fl"><b class="cn">${esc(v.n)}</b>${v.key ? ' <span class="ke" title="Key event">★</span>' : ''}</div>
+        <div class="fb"><i style="width:${Math.max(0.5, v.u / first * 100)}%"></i></div>
+        <div class="fv"><b>${fmt.int(v.u)}</b> <span class="muted">${pct(v.u / first)}</span> ${v.pu != null ? delta(v.u, v.pu) : ''}${i ? `<div class="d down">−${pct(drop)} ${esc(t('lost at this step', 'потеряно на шаге', 'втрачено на кроці'))}</div>` : ''}</div></div>`;
+    }).join('') || '<p class="muted">Nothing here for this period.</p>'}</div>`;
+  const set = st => { S.funnel[pr.id] = st; save(); funnelTab(pr, cur, prev); };
+  $('#tab').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => set(steps.filter((_, i) => i !== +b.dataset.rm)));
+  $('#fadd').onchange = e => { if (e.target.value) set([...steps, e.target.value]); };
+  const rs = $('#freset'); if (rs) rs.onclick = () => { delete S.funnel[pr.id]; save(); funnelTab(pr, cur, prev); };
+}
+
+// ---------- SERPdeck link and SEO → leads ----------
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const siteHost = u => u.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '');
+async function hostFor(pr) {
+  const map = LS.get('hosts', {});
+  if (map[pnum(pr.id)] != null) return map[pnum(pr.id)];
+  const h = hostOf((await S.provider.streams(pr.id))[0] || '');
+  map[pnum(pr.id)] = h; LS.set('hosts', map);
+  // SERPdeck reads this to link a site to its Analytics property.
+  const back = LS.get('hostmap', {}); if (h) { back[h] = pnum(pr.id); LS.set('hostmap', back); }
+  return h;
+}
+function serpSites() { try { return (JSON.parse(localStorage.getItem('serpdeck:sites:gsc') || 'null') || []).map(s => s.siteUrl || s); } catch { return []; } }
+async function serpLink(pr) {
+  try {
+    const h = await hostFor(pr), el = $('#serpLink');
+    if (!el || !h) return;
+    const site = serpSites().find(u => siteHost(u) === h);
+    el.innerHTML = `<a class="ghost" href="${SERPDECK_URL}${site ? '#site-' + slug(site) : '#sites'}">${esc(tr('Open in SERPdeck'))}</a>`;
+  } catch {}
+}
+async function buildHostmap() {
+  if (S.provider.id !== 'ga') return;
+  await pool(S.props, 3, async pr => { await hostFor(pr); }, null, () => {});
+}
+const pathOf = u => { try { const x = new URL(u); return decodeURI(x.pathname); } catch { return u.split('?')[0]; } };
+async function seoTab(pr, d, here) {
+  const host = $('#tab'), p = period(), currency = d?.cur.cur || '';
+  if (S.provider.id === 'ga' && !hasGSC()) {
+    host.innerHTML = `<div class="empty"><p>This tab puts Search Console clicks and positions next to the leads and sales that Google visitors bring.</p>
+      <p>${esc(t('Connect Search Console here, or connect it in SERPdeck: Pulsedeck uses that connection too.', 'Подключите Search Console здесь или в SERPdeck: Pulsedeck использует и то подключение.', 'Підключіть Search Console тут або в SERPdeck: Pulsedeck використовує й те підключення.'))}</p>
+      <div class="row" style="justify-content:center"><button class="btn" id="gscgo" type="button">Connect Search Console</button><a class="ghost" href="${SERPDECK_URL}#connect">SERPdeck</a></div></div>`;
+    $('#gscgo').onclick = async () => { try { await signIn(LS.get('clientId', '') || DEFAULT_CLIENT_ID, [GSC_SCOPE]); render(); } catch (e) { toast(tr(e.message)); } };
+    return;
+  }
+  host.innerHTML = '<p class="muted">Loading…</p>';
+  const h = await hostFor(pr).catch(() => '');
+  let sites = LS.get('gscSites:' + S.provider.id, null);
+  if (!sites) { sites = await S.provider.gscSites(); LS.set('gscSites:' + S.provider.id, sites); }
+  const chosen = LS.get('seoSite', {});
+  const site = chosen[pr.id] && sites.includes(chosen[pr.id]) ? chosen[pr.id] : sites.find(u => siteHost(u) === h) || '';
+  const pick = `<label class="row" style="gap:8px">${esc(t('Search Console site:', 'Сайт в Search Console:', 'Сайт у Search Console:'))}<select id="seoSite"><option value="">—</option>${sites.map(u => `<option ${u === site ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>`;
+  const bind = () => { const s = $('#seoSite'); if (s) s.onchange = () => { chosen[pr.id] = s.value; LS.set('seoSite', chosen); seoTab(pr, d, here); }; };
+  if (!site) { host.innerHTML = `${pick}<p class="muted" style="margin-top:12px">${esc(t('No Search Console site matches this property. Pick one above.', 'Нет сайта в Search Console для этого ресурса. Выберите его выше.', 'Немає сайту в Search Console для цього ресурсу. Оберіть його вище.'))}</p>`; bind(); return; }
+  const GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }];
+  const [pages, pairs, ga] = await Promise.all([
+    cached(`g|${site}|page|${p.start}|${p.end}`, p.end, () => S.provider.gsc(site, ['page'], p.start, p.end, 5000)),
+    cached(`g|${site}|qp|${p.start}|${p.end}`, p.end, () => S.provider.gsc(site, ['query', 'page'], p.start, p.end, 10000)),
+    cached(`b|${pr.id}|landingPage|${p.start}|${p.end}|${fkey()}|google`, p.end, () => S.provider.breakdown(pr.id, 'landingPage', p.start, p.end, { ...S.f, channel: undefined }, 2000, GO)),
+  ]);
+  if (!here()) return;
+  const gm = new Map(ga.map(r => [r.key, r]));
+  const rows = pages.map(x => { const path = pathOf(x.keys[0]), g = gm.get(path) || gm.get(path.replace(/\/$/, '')) || gm.get(path + '/'); return { url: x.keys[0], path, c: x.c, i: x.i, p: x.p, s: g?.s || 0, k: g?.k || 0, r: g?.r || 0 }; });
+  const byUrl = new Map(rows.map(r => [r.url, r]));
+  const q = new Map();
+  for (const x of pairs) {
+    const pg = byUrl.get(x.keys[1]); if (!pg) continue;
+    const share = pg.c ? x.c / pg.c : 0, o = q.get(x.keys[0]) || { q: x.keys[0], c: 0, i: 0, pw: 0, k: 0, r: 0 };
+    o.c += x.c; o.i += x.i; o.pw += x.p * x.i; o.k += pg.k * share; o.r += pg.r * share; q.set(x.keys[0], o);
+  }
+  const ql = [...q.values()].sort((a, b) => b.k - a.k || b.c - a.c);
+  const T = rows.reduce((a, r) => ({ c: a.c + r.c, s: a.s + r.s, k: a.k + r.k, r: a.r + r.r }), { c: 0, s: 0, k: 0, r: 0 });
+  const tab = tabState.seo || 'pages';
+  host.innerHTML = `<div class="row" style="justify-content:space-between">${pick}<a class="ghost sm" href="${SERPDECK_URL}#site-${slug(site)}">${esc(tr('Open in SERPdeck'))}</a></div>
+    <div class="kpis" style="margin-top:12px"><div class="kpi"><span class="l">${esc(t('Clicks from Google', 'Клики из Google', 'Кліки з Google'))}</span><span class="v">${fmt.compact(T.c)}</span></div>
+      <div class="kpi"><span class="l">${esc(t('Sessions from Google', 'Сеансы из Google', 'Сеанси з Google'))}</span><span class="v">${fmt.compact(T.s)}</span></div>
+      <div class="kpi"><span class="l">${esc(t('Key events from Google', 'Ключевые события из Google', 'Ключові події з Google'))}</span><span class="v">${fmt.compact(T.k)}</span><span class="d flat">${pct(T.s ? T.k / T.s : 0)}</span></div>
+      <div class="kpi"><span class="l">${esc(t('Revenue from Google', 'Доход из Google', 'Дохід з Google'))}</span><span class="v">${T.r ? esc(money(T.r, currency)) : '—'}</span>${T.r && T.c ? `<span class="d flat">${esc(money(T.r / T.c, currency))} / ${esc(t('click', 'клик', 'клік'))}</span>` : ''}</div></div>
+    <div class="seg sm"><button data-st="pages" class="${tab === 'pages' ? 'on' : ''}" type="button">Pages</button><button data-st="queries" class="${tab === 'queries' ? 'on' : ''}" type="button">Queries</button></div>
+    <button class="ghost sm" id="seoexp" type="button">Excel</button>
+    ${tab === 'pages' ? `<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>Page</th><th>Clicks</th><th>Impr.</th><th>Pos.</th><th>Sessions</th><th>Key events</th><th>Key event rate</th><th>Revenue</th></tr></thead><tbody>${rows.sort((a, b) => b.k - a.k || b.c - a.c).slice(0, 300).map(r =>
+      `<tr><td class="k">${esc(r.path)}</td><td>${fmt.int(r.c)}</td><td>${fmt.int(r.i)}</td><td>${r.p.toFixed(1)}</td><td>${fmt.int(r.s)}</td><td>${fmt.int(r.k)}</td><td>${pct(r.s ? r.k / r.s : 0)}</td><td>${r.r ? esc(money(r.r, currency)) : '—'}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p class="hint muted" style="margin-top:10px">Key events and revenue per query are estimated: each page's results are split between its queries by their share of clicks.</p><div class="scroll"><table class="t"><thead><tr><th>Query</th><th>Clicks</th><th>Impr.</th><th>Pos.</th><th>Key events ≈</th><th>Revenue ≈</th></tr></thead><tbody>${ql.slice(0, 300).map(o =>
+      `<tr><td class="k">${esc(o.q)}</td><td>${fmt.int(o.c)}</td><td>${fmt.int(o.i)}</td><td>${(o.i ? o.pw / o.i : 0).toFixed(1)}</td><td>${o.k ? o.k.toFixed(o.k < 10 ? 1 : 0) : '—'}</td><td>${o.r ? esc(money(o.r, currency)) : '—'}</td></tr>`).join('')}</tbody></table></div>`}`;
+  bind();
+  host.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { tabState.seo = b.dataset.st; seoTab(pr, d, here); });
+  $('#seoexp').onclick = () => download(`pulsedeck-seo-${pr.name.replace(/[^\w.-]+/g, '-')}-${tab}-${p.start}.xlsx`, toXLSX(tab === 'pages'
+    ? rows.map(r => ({ page: r.path, clicks: r.c, impressions: r.i, position: +r.p.toFixed(1), sessions_google: r.s, key_events: r.k, revenue: r.r }))
+    : ql.map(o => ({ query: o.q, clicks: o.c, impressions: o.i, position: +(o.i ? o.pw / o.i : 0).toFixed(1), key_events_est: +o.k.toFixed(2), revenue_est: +o.r.toFixed(2) })), 'SEO'), '');
+}
 
 const L = (u, x) => `<a href="${u}" target="_blank" rel="noopener">${x}</a>`;
 const STEPS = () => [
@@ -347,6 +687,7 @@ function render() {
   document.querySelectorAll('#nav a').forEach(x => x.classList.toggle('on', x.dataset.r === (r === 'p' ? 'properties' : r)));
   $('#period').textContent = periodText();
   if (r === 'properties') properties();
+  else if (r === 'alerts') alertsPage();
   else if (r === 'p') property(a, b);
   else if (r === 'connect') connect();
   else dashboard();
@@ -361,6 +702,7 @@ function bindKpis() {
     save(); renderSoft();
   });
   view.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { const id = b.dataset.pin; S.pins.has(id) ? S.pins.delete(id) : S.pins.add(id); save(); render(); });
+  view.querySelectorAll('[data-client]').forEach(b => b.onclick = () => { S.tag = S.tag === b.dataset.client ? '' : b.dataset.client; save(); render(); });
 }
 
 function banner() {
@@ -441,7 +783,7 @@ async function start() {
   }
   if (S.provider.id === 'ga' && !S.props.length && !S.stale) toast(tr('No GA4 properties in this Google account.'));
   loadAll();
-  if (!S.stale) loadRealtime();
+  if (!S.stale) { loadRealtime(); buildHostmap(); }
 }
 
 function init() {
