@@ -13,9 +13,18 @@ const TK = 'pulsedeck:token';
 export class AuthError extends Error { constructor(m = 'Google sign-in needed') { super(m); this.name = 'AuthError'; } }
 
 let token = null, exp = 0, scopes = '';
-try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp, scopes } = { token: t.t, exp: t.exp, scopes: t.s || '' }); } catch {}
+// Also picks up a sign-in made in another tab: SERPdeck's site page and report use this module too.
+function readToken() {
+  try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) ({ token, exp, scopes } = { token: t.t, exp: t.exp, scopes: t.s || '' }); } catch {}
+}
+readToken();
+// Google refused this token: forget the stored copy as well, unless another tab has renewed it.
+function dropToken() {
+  try { if (JSON.parse(localStorage.getItem(TK) || 'null')?.t === token) localStorage.removeItem(TK); } catch {}
+  token = null;
+}
 
-export const hasToken = () => !!token && Date.now() < exp;
+export const hasToken = () => { if (!token || Date.now() >= exp) readToken(); return !!token && Date.now() < exp; };
 export const hasScope = sc => hasToken() && scopes.split(' ').includes(sc);
 
 function loadGIS() {
@@ -81,7 +90,7 @@ async function api(url, body, tries = 0, gsc = false) {
     headers: { Authorization: 'Bearer ' + tok, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (r.status === 401) { if (gsc) throw new GscAuthError(); token = null; throw new AuthError('Google session expired'); }
+  if (r.status === 401) { if (gsc) throw new GscAuthError(); if (tok === token) dropToken(); throw new AuthError('Google session expired'); }
   if ((r.status === 429 || r.status >= 500) && tries < 4) { await sleep(1000 * 2 ** tries + Math.random() * 500); return api(url, body, tries + 1, gsc); }
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
@@ -154,8 +163,8 @@ export function gaProvider() {
       return row(j.rows?.[0]?.metricValues);
     },
     // Months, for seasonality.
-    async monthly(prop, start, end, f) {
-      const j = await report(prop, { dateRanges: [{ startDate: start, endDate: end }], dimensions: [{ name: 'yearMonth' }], metrics: METRICS.map(name => ({ name })), limit: 100, ...filterOf(f) });
+    async monthly(prop, start, end, f, extra = []) {
+      const j = await report(prop, { dateRanges: [{ startDate: start, endDate: end }], dimensions: [{ name: 'yearMonth' }], metrics: METRICS.map(name => ({ name })), limit: 100, ...filterOf(f, extra) });
       return (j.rows || []).map(r => ({ ym: r.dimensionValues[0].value, ...row(r.metricValues) }));
     },
     // The website address of the property, from its web data streams.
