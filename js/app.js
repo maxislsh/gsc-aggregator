@@ -1,13 +1,13 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612220849';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612220849';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612220849';
-import { demoProvider, brandOf } from './demo.js?v=202612220849';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612220849';
-import { UPDATES } from './updates.js?v=202612220849';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612220849';
-import { spark, drawChart } from './chart.js?v=202612220849';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612220849';
-import { speedPage } from './speed.js?v=202612220849';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612220908';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612220908';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612220908';
+import { demoProvider, brandOf } from './demo.js?v=202612220908';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612220908';
+import { UPDATES } from './updates.js?v=202612220908';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612220908';
+import { spark, drawChart } from './chart.js?v=202612220908';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612220908';
+import { speedPage } from './speed.js?v=202612220908';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -419,7 +419,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612220849').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612220908').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
