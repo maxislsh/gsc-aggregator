@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse, matcher } from './util.js?v=202612211421';
+import { addDays, today, parse, matcher } from './util.js?v=202612220849';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -169,6 +169,21 @@ export function demoProvider() {
         }
       });
       return out;
+    },
+    // Same shape as psi.js returns. Pages of one site are about as fast as each other.
+    async crux(target, form) {
+      await sleep(10 + Math.random() * 30);
+      const url = target.url || target.origin, site = rng(hash(new URL(url).host + form)), page = rng(hash(url + form)), slow = (form === 'DESKTOP' ? 0.7 : 1) * (0.6 + site() * 1.6);
+      if (target.url ? page() < 0.3 : site() < 0.08) return null;
+      const lcp = Math.round(1900 * slow * (0.8 + page() * 0.5));
+      return { lcp, inp: page() < 0.1 ? null : Math.round(130 * slow * (0.6 + page())), cls: +(0.16 * site() * (0.3 + page())).toFixed(2), fcp: Math.round(lcp * 0.65), ttfb: Math.round(lcp * 0.3) };
+    },
+    async lighthouse(url, form) {
+      await sleep(900 + Math.random() * 1500);
+      const r = rng(hash(url + form + 'lab')), score = Math.round((form === 'DESKTOP' ? 60 : 32) + r() * 40), k = (110 - score) / 50;
+      const all = ['Reduce unused JavaScript', 'Improve image delivery', 'Render-blocking requests', 'Use efficient cache lifetimes', 'Layout shift culprits', 'Reduce initial server response time'];
+      return { score, fcp: 1400 * k, lcp: 2600 * k, tbt: 260 * k, cls: +(r() * 0.2).toFixed(2), si: 3000 * k, at: Date.now(),
+        fixes: all.filter(() => r() < 0.6).map(title => title.startsWith('Layout') ? { title, ms: 0, cls: 0.08, kb: 0 } : { title, ms: Math.round(100 + r() * 1400), cls: 0, kb: title.startsWith('Reduce i') ? 0 : Math.round(30 + r() * 600) }).sort((a, b) => b.ms - a.ms) };
     },
     async sitemaps(site) {
       await sleep(120 + Math.random() * 200);
