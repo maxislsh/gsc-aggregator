@@ -14,6 +14,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **AI Overviews and AI Mode**: clicks, impressions and share of impressions from Google's AI features for every site (Search Console API `scope: generativeAi`, data since 18 May 2026), plus an AI tab with pages on each site.
 - **Snippet check**: top-10 pages with far fewer clicks than usual for their positions, with the queries they show for.
 - **Unusual days**: days whose clicks or impressions differ sharply from the same weekday in the 4 weeks before are marked on charts and listed on the dashboard; click one to see which queries, pages and countries changed.
+- **Content gaps**: topics the site shows for beyond the first page with no page that answers them, grouped from queries, with what to do: create a page, promote the right one or rework a weak one.
 - **New and lost queries** between the two compared periods.
 - **Tracked queries**: star any query to follow its position day by day on one page.
 - **World map** of clicks, impressions or click change on the Countries tab.
@@ -84,6 +85,7 @@ js/speed.js     Speed page: Core Web Vitals and Lighthouse
 js/report.js    monthly client report (PDF through the print dialog)
 js/psi.js       Chrome UX Report and PageSpeed Insights API client
 js/demo.js      deterministic demo data with the same shape as the API
+js/gaps.js      content gap detection (what pages are about, topics)
 js/chart.js     SVG sparkline and interactive line chart
 js/store.js     localStorage / IndexedDB with fallbacks
 js/util.js      formatting and date helpers

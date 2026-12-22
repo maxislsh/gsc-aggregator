@@ -272,6 +272,10 @@ tr:not(:hover) .star:not(.on){opacity:.35}
 .wr.on td{background:var(--panel2)}
 tr.sub .chartbox{margin:6px 0}
 @media (max-width:700px){.track.mini{width:50px}.mapl{justify-content:flex-start}}
+/* content gaps */
+@media (max-width:700px){.toolbar .seg{max-width:100%;overflow-x:auto}.toolbar .seg button{flex:none;white-space:nowrap}}
+.gapw{font-size:13px;font-weight:400;margin-top:4px}
+.nb.gap{margin-left:0;white-space:nowrap}.nb.gap.wrong,.nb.gap.weak{background:var(--panel2);color:var(--mute)}
 /* unusual days */
 .anl{stroke-width:1;stroke-dasharray:2 3;opacity:.55}.anl.up{stroke:var(--up)}.anl.down{stroke:var(--down)}
 .an{cursor:pointer}.an.up{fill:var(--up)}.an.down{fill:var(--down)}

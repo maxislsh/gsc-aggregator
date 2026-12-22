@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612221349';
+import { setLocale } from './util.js?v=202612221354';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
@@ -380,6 +380,27 @@ Object.assign(D.uk, {
   "Failed to load": "Не завантажилося",
   "No AI impressions": "Немає AI-показів",
   "Trend": "Тренд",
+});
+
+Object.assign(D.ru, {
+  "Content gaps": "Контент-гэпы",
+  "Topics where the site shows in Google but not on the first page, and no page answers them well. Judged by page URLs and the queries each page shows for, without reading the pages, so check before you write. “Extra clicks” is roughly what position 5 would add.": "Темы, по которым сайт виден в Google, но не на первой странице, и хорошей страницы под них нет. Судим по URL и по запросам, по которым показывается каждая страница, сами страницы не читаем, поэтому проверьте, прежде чем писать. «Доп. клики» — примерно столько даст 5-я позиция.",
+  "Add brand words above to leave brand queries out.": "Добавьте слова бренда выше, чтобы убрать брендовые запросы.",
+  "Topic": "Тема",
+  "What to do": "Что делать",
+  "Create a page": "Создать страницу",
+  "Promote the right page": "Продвинуть нужную страницу",
+  "Rework the page": "Доработать страницу",
+});
+Object.assign(D.uk, {
+  "Content gaps": "Контент-гепи",
+  "Topics where the site shows in Google but not on the first page, and no page answers them well. Judged by page URLs and the queries each page shows for, without reading the pages, so check before you write. “Extra clicks” is roughly what position 5 would add.": "Теми, за якими сайт видно в Google, але не на першій сторінці, і доброї сторінки під них немає. Судимо за URL і за запитами, за якими показується кожна сторінка, самі сторінки не читаємо, тож перевірте, перш ніж писати. «Дод. кліки» — приблизно стільки дасть 5-та позиція.",
+  "Add brand words above to leave brand queries out.": "Додайте слова бренду вище, щоб прибрати брендові запити.",
+  "Topic": "Тема",
+  "What to do": "Що робити",
+  "Create a page": "Створити сторінку",
+  "Promote the right page": "Просунути потрібну сторінку",
+  "Rework the page": "Доопрацювати сторінку",
 });
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
