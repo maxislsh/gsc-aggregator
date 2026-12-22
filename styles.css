@@ -295,3 +295,43 @@ nav a.sw{margin-left:auto;color:var(--mute);font-weight:600;border:1px dashed va
 .cw{font-weight:700}.cw.good{color:var(--up)}.cw.ni{color:var(--ctr)}.cw.poor{color:var(--down)}
 .spr{cursor:pointer}.spr button.nm{border:0;background:none;padding:0;cursor:pointer;font-weight:700}
 .t td.lab{white-space:normal;text-align:left;font-size:13px;padding:8px 10px 14px 24px}.lab p{margin:0 0 6px}.lab ul{margin:4px 0 8px;padding-left:18px}
+
+/* Client report: a white A4 sheet on screen, the same sheet alone on paper */
+.rpf{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.rpf select,.rpf input{width:100%;font-weight:400}
+.rpg{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);gap:6px 14px;font-size:14px}.rpg select{max-width:320px}
+.rp{color-scheme:light;background:#fff;color:var(--ink);max-width:820px;margin:20px auto 0;padding:44px 48px;border:1px solid var(--line);border-radius:4px;box-shadow:0 8px 30px rgb(0 0 0/.12);font-size:13.5px;line-height:1.5}
+.rp p{margin:0}.rp section{margin-top:24px}
+.rph{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:3px solid var(--clicks);padding-bottom:14px}
+.rph h1{font-size:28px;margin:0 0 4px;overflow-wrap:anywhere}.rph p{color:var(--mute)}.rph div:last-child{text-align:right;flex:none}.rph b{font-size:17px}
+.rp h2{font-size:16px;margin:0 0 8px}.rp h3{font-size:13.5px;margin:0 0 6px}
+.rpks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.rpks+h2{margin-top:18px}
+.rpk{border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:flex;flex-direction:column}
+.rpk>span{color:var(--mute);font-size:12.5px}.rpk b{font-size:23px;line-height:1.25;font-weight:800}.rpk em{font-style:normal;white-space:nowrap}
+.rp .d{font-size:12.5px}
+.rpe{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px;padding:6px 8px;margin:0 -8px;line-height:1.65;outline:1px dashed var(--line);cursor:text}
+.rpe:focus{outline:2px solid var(--accent)}.rpe:empty::before{content:attr(data-ph);color:var(--mute)}
+.rpr{margin-top:8px}.rpr[hidden]{display:none}
+.rp table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rp th,.rp td{text-align:right;padding:5px 0 5px 12px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+.rp th{color:var(--mute);font-weight:600}
+.rp th:first-child,.rp td:first-child{text-align:left;padding-left:0;width:99%;white-space:normal;overflow-wrap:anywhere}
+.rp td a{text-decoration:none}
+.rp2{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px}
+.rp svg{display:block;width:100%;height:auto}.rp svg text{font-size:11px;fill:var(--mute)}.rp svg .v{fill:var(--ink);font-weight:700}
+.rp svg .g{stroke:var(--line)}.rp svg .c,.rp svg .p{fill:none;stroke:var(--clicks);stroke-width:2;stroke-linejoin:round}.rp svg .p{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:4 3}
+.rp svg .b{fill:color-mix(in srgb,var(--clicks) 45%,#fff)}.rp svg .b.on{fill:var(--clicks)}.rp svg .b.k{fill:color-mix(in srgb,var(--accent) 45%,#fff)}.rp svg .b.k.on{fill:var(--accent)}
+.rpl{display:flex;gap:18px;font-size:12.5px;color:var(--mute)}.rp .rpl{margin-bottom:6px}
+.rpl i{display:inline-block;width:18px;border-top:2px solid var(--clicks);margin-right:6px;vertical-align:4px}.rpl i.p{border-top:2px dashed var(--mute)}
+.rp footer{margin-top:26px;padding-top:12px;border-top:1px solid var(--line);color:var(--mute);font-size:12px}.rp footer b{color:var(--ink)}
+@media screen and (max-width:700px){.rp{padding:20px 16px}.rpks{grid-template-columns:1fr 1fr}.rp2{grid-template-columns:1fr}.rph{flex-direction:column;align-items:flex-start}.rph div:last-child{text-align:left}.rp section:has(table){overflow-x:auto}}
+@media print{
+  @page{size:A4;margin:14mm}
+  :root:has(.rp),:root:has(.rp) body{color-scheme:light;background:#fff}
+  body:has(.rp)>*:not(main),.rpc,.rp .none,.rpr{display:none!important}
+  main:has(.rp){padding:0;margin:0;max-width:none}
+  .rp{max-width:none;margin:0;padding:0;border:0;box-shadow:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .rpe{outline:0;padding:0;margin:0}
+  .rp h2,.rp h3{break-after:avoid}.rp tr,.rp svg,.rpks,.rp2,.rp footer{break-inside:avoid}.rp thead{display:table-header-group}
+  .rp section:has(table),.rp section:has(svg){break-inside:avoid}
+}
