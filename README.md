@@ -24,6 +24,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Settings backup**: export and import tags, pins, notes, brands and rules as one JSON file.
 - **Installable app (PWA)** with an offline app shell, and a phone layout.
 - **Google updates list refreshes itself** daily via GitHub Actions (`.github/workflows/google-updates.yml`).
+- **Client report**: one site and one month on A4 pages, saved as PDF from the browser. Search Console next to leads (GA4 key events, through Pulsedeck's sign-in), with conclusions written from the numbers that you can edit, in English, Ukrainian or Russian.
 - **Dashboard**: totals across all properties, a daily chart against the previous period, biggest gains and drops, clicks by tag.
 - **Sites**: every property as a card or in a sortable table, with clicks, impressions, CTR, position, period-over-period change and sparklines. Search, tags, pins, CSV export.
 - **Site page**: toggle metrics on the chart, compare periods, and break down by query, page, country or device, with new and lost rows marked.
@@ -81,6 +82,7 @@ styles.css      all styles; light and dark follow the system
 js/app.js       state, views, routing, events
 js/gsc.js       OAuth + Search Console API client
 js/speed.js     Speed page: Core Web Vitals and Lighthouse
+js/report.js    monthly client report (PDF through the print dialog)
 js/psi.js       Chrome UX Report and PageSpeed Insights API client
 js/demo.js      deterministic demo data with the same shape as the API
 js/gaps.js      content gap detection (what pages are about, topics)

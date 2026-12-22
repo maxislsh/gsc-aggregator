@@ -1,11 +1,11 @@
 // The Speed page: Core Web Vitals for every site and its top pages, with Lighthouse on request.
 // app.js passes in what the view shares with the rest of the app.
-import { esc, fmt, addDays, today, siteLabel, slug, debounce, pool } from './util.js?v=202612220907';
-import { LS, idbGet, idbSet } from './store.js?v=202612220907';
-import { t, getLang } from './i18n.js?v=202612220907';
-import { AuthError } from './gsc.js?v=202612220907';
-import { crux, lighthouse, verdict, rate, KeyError, QuotaError } from './psi.js?v=202612220907';
-import { DEFAULT_PSI_KEY } from './config.js?v=202612220907';
+import { esc, fmt, addDays, today, siteLabel, slug, debounce, pool } from './util.js?v=202612221354';
+import { LS, idbGet, idbSet } from './store.js?v=202612221354';
+import { t, getLang } from './i18n.js?v=202612221354';
+import { AuthError } from './gsc.js?v=202612221354';
+import { crux, lighthouse, verdict, rate, KeyError, QuotaError } from './psi.js?v=202612221354';
+import { DEFAULT_PSI_KEY } from './config.js?v=202612221354';
 
 const DAY = 864e5;
 const ORDER = { poor: 0, ni: 1, good: 2, none: 3, err: 4, wait: 5 };
@@ -35,7 +35,7 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
   }
   const siteRec = u => X.rec?.sites[X.form + '|' + u];
   const labKey = url => X.form + '|' + url;
-  const fresh = r => r && !r.err && r.top >= X.top && Date.now() - r.at < DAY;
+  const fresh = r => r && !r.err && r.pages.length && r.top >= X.top && Date.now() - r.at < DAY;
 
   const triedKey = u => [X.form, X.top, u].join('|');
   const isDue = s => !fresh(siteRec(s.siteUrl)) && !X.tried.has(triedKey(s.siteUrl));
@@ -49,8 +49,10 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
     const rows = await provider().breakdown(u, 'page', addDays(end, -27), end, { type: 'web' }, 1000), m = new Map();
     for (const r of rows) { const url = r.key.split('#')[0], o = m.get(url) || { url, c: 0, i: 0 }; o.c += r.c; o.i += r.i; m.set(url, o); }
     const pages = [...m.values()].sort((a, b) => b.c - a.c || b.i - a.i).slice(0, top);
+    // A site without clicks or impressions still has a home page to test.
+    if (!pages.length) pages.push({ url: u.startsWith('sc-domain:') ? `https://${u.slice(10)}/` : u, c: 0, i: 0 });
     // A domain property can span subdomains: take the one its most visited page is on.
-    const origin = new URL(pages[0]?.url || u.replace(/^sc-domain:/, 'https://')).origin;
+    const origin = new URL(pages[0].url).origin;
     const site = await askField({ origin }, form);
     for (const p of pages) { if (!alive()) return null; p.m = await askField({ url: p.url }, form); }
     return { at: Date.now(), top, origin, m: site, pages };
@@ -93,12 +95,24 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
     }, () => { if (X.rec === rec) save(); redraw(); });
   }
 
+  // Average of the tested pages: the only number for sites Chrome has too little data on.
+  function siteLab(pages) {
+    const done = pages.map(p => X.rec.lab[labKey(p.url)]).filter(l => l?.score != null);
+    return { n: done.length, busy: pages.some(p => X.labBusy.has(labKey(p.url))), score: done.length ? Math.round(done.reduce((a, l) => a + l.score, 0) / done.length) : null };
+  }
+  function siteLabCell(x) {
+    if (!x.pages.length) return '—';
+    if (x.lab.busy) return `<span class="muted">${t('Testing…', 'Проверяю…', 'Перевіряю…')} ${x.lab.n} / ${x.pages.length}</span>`;
+    if (x.lab.n) return `<span class="cw ${scoreOf(x.lab)}">${x.lab.score}</span> <span class="muted">${t('pages', 'страниц', 'сторінок')}: ${x.lab.n}</span>`;
+    return `<button class="ghost sm" data-a="spLabAll" data-u="${esc(x.s.siteUrl)}">${t('Test', 'Проверить', 'Перевірити')} (${x.pages.length})</button>`;
+  }
+
   const status = r => !r ? 'wait' : r.err ? 'err' : verdict(r.m);
   function rows() {
     return sites().map(s => {
       const r = siteRec(s.siteUrl), pages = (r?.pages || []).slice(0, X.top), known = pages.filter(p => verdict(p.m) !== 'none'), bad = known.filter(p => verdict(p.m) !== 'good');
       const c = pages.reduce((a, p) => a + p.c, 0);
-      return { s, r, pages, known, bad, status: status(r), c, badC: bad.reduce((a, p) => a + p.c, 0) };
+      return { s, r, pages, known, bad, status: status(r), lab: siteLab(pages), c, badC: bad.reduce((a, p) => a + p.c, 0) };
     }).sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.badC - a.badC || b.c - a.c);
   }
 
@@ -122,12 +136,11 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
   function details(x) {
     const u = x.s.siteUrl;
     if (!x.r) return '';
-    if (x.r.err) return `<tr class="sub"><td colspan="7" class="d down">${esc(x.r.err)}</td></tr>`;
-    return `<tr class="sub"><td colspan="7"><div class="row" style="justify-content:space-between;margin:4px 0 8px"><span class="muted">${t('Site numbers are for', 'Цифры сайта — по', 'Цифри сайту — по')} ${esc(x.r.origin)}. ${t('Pages are sorted by clicks.', 'Страницы — по убыванию кликов.', 'Сторінки — за спаданням кліків.')}</span>
+    if (x.r.err) return `<tr class="sub"><td colspan="8" class="d down">${esc(x.r.err)}</td></tr>`;
+    return `<tr class="sub"><td colspan="8"><div class="row" style="justify-content:space-between;margin:4px 0 8px"><span class="muted">${t('Site numbers are for', 'Цифры сайта — по', 'Цифри сайту — по')} ${esc(x.r.origin)}. ${t('Pages are sorted by clicks.', 'Страницы — по убыванию кликов.', 'Сторінки — за спаданням кліків.')}</span>
       <span class="row"><button class="ghost sm" data-a="spLabAll" data-u="${esc(u)}" ${x.pages.length ? '' : 'disabled'}>${t('Test all with Lighthouse', 'Проверить все в Lighthouse', 'Перевірити всі в Lighthouse')} (${x.pages.length})</button><a class="ghost sm" href="#site-${slug(u)}">${t('Site page', 'Страница сайта', 'Сторінка сайту')}</a></span></div>
       <table class="t"><thead><tr><th>${t('Page', 'Страница', 'Сторінка')}</th><th>${t('Clicks', 'Клики', 'Кліки')}</th><th>Core Web Vitals</th><th>LCP</th><th>INP</th><th>CLS</th><th>Lighthouse</th></tr></thead><tbody>
-      ${x.pages.map(p => `<tr><td class="k"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url.startsWith(x.r.origin + '/') ? path(p.url) : p.url)}</a></td><td>${fmt.int(p.c)}</td><td>${badge(verdict(p.m))}</td>${cell(p.m, 'lcp')}${cell(p.m, 'inp')}${cell(p.m, 'cls')}<td>${labCell(p.url)}</td></tr>${labRow(p.url)}`).join('')
-        || `<tr><td colspan="7" class="muted">${t('No pages with clicks or impressions in the last 28 days.', 'За последние 28 дней нет страниц с кликами или показами.', 'За останні 28 днів немає сторінок із кліками чи показами.')}</td></tr>`}</tbody></table></td></tr>`;
+      ${x.pages.map(p => `<tr><td class="k"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url.startsWith(x.r.origin + '/') ? path(p.url) : p.url)}</a></td><td>${fmt.int(p.c)}</td><td>${badge(verdict(p.m))}</td>${cell(p.m, 'lcp')}${cell(p.m, 'inp')}${cell(p.m, 'cls')}<td>${labCell(p.url)}</td></tr>${labRow(p.url)}`).join('')}</tbody></table></td></tr>`;
   }
 
   function keyPanel() {
@@ -154,6 +167,7 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
     const title = X.busy ? t(`Checking speed: ${done} of ${X.total} sites…`, `Проверяю скорость: ${done} из ${X.total}…`, `Перевіряю швидкість: ${done} з ${X.total}…`)
       : !can || (!bad && n('wait')) ? t('Site speed', 'Скорость сайтов', 'Швидкість сайтів')
       : bad ? t(`Core Web Vitals not passed: ${bad} of ${all.length} sites`, `Не проходят Core Web Vitals: ${bad} из ${all.length}`, `Не проходять Core Web Vitals: ${bad} з ${all.length}`)
+      : !n('good') ? t('Too few Chrome visits for Core Web Vitals', 'Мало визитов для Core Web Vitals', 'Замало візитів для Core Web Vitals')
       : t('No site fails Core Web Vitals', 'Проваленных Core Web Vitals нет', 'Провалених Core Web Vitals немає');
     const seg = (v, l) => `<button class="${X.form === v ? 'on' : ''}" data-a="spForm" data-v="${v}">${l}</button>`;
     return `<div class="head"><div><h1>${title}</h1><p class="sub">${t('What real Chrome users got over the last 28 days, 75th percentile, for each site and its top pages by clicks.', 'Что видели реальные пользователи Chrome за последние 28 дней (75-й процентиль): по сайту и его топ-страницам по кликам.', 'Що бачили реальні користувачі Chrome за останні 28 днів (75-й процентиль): за сайтом і його топ-сторінками за кліками.')}</p></div>
@@ -166,9 +180,9 @@ export function speedPage({ S, provider, sites, avatar, waiting, expBtns, render
     ${!can ? '' : `${X.busy ? `<div class="pbar" style="margin-bottom:14px"><i style="width:${done / X.total * 100}%"></i></div>` : ''}
     <div class="toolbar"><div class="chips" style="margin:0"><button class="chip ${X.show ? '' : 'on'}" data-a="spShow" data-v="">${t('All', 'Все', 'Усі')}<span>${all.length}</span></button>${['poor', 'ni', 'good', 'none', 'err'].filter(k => n(k) || X.show === k).map(k => `<button class="chip ${X.show === k ? 'on' : ''}" data-a="spShow" data-v="${k}">${word(k)}<span>${n(k)}</span></button>`).join('')}</div>
       <input type="search" id="spq" class="search" data-i="q" placeholder="${t('Filter sites', 'Фильтр сайтов', 'Фільтр сайтів')}" value="${esc(S.q)}" aria-label="${t('Filter sites', 'Фильтр сайтов', 'Фільтр сайтів')}"></div>
-    <div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr><th>${t('Site', 'Сайт', 'Сайт')}</th><th>Core Web Vitals</th><th title="Largest Contentful Paint">LCP</th><th title="Interaction to Next Paint">INP</th><th title="Cumulative Layout Shift">CLS</th><th>${t('Top pages passed', 'Топ-страниц прошло', 'Топ-сторінок пройшло')}</th><th>${t('Clicks on failing pages', 'Клики на непрошедших', 'Кліки на тих, що не пройшли')}</th></tr></thead><tbody>
+    <div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr><th>${t('Site', 'Сайт', 'Сайт')}</th><th>Core Web Vitals</th><th title="Largest Contentful Paint">LCP</th><th title="Interaction to Next Paint">INP</th><th title="Cumulative Layout Shift">CLS</th><th>${t('Top pages passed', 'Топ-страниц прошло', 'Топ-сторінок пройшло')}</th><th>${t('Clicks on failing pages', 'Клики на непрошедших', 'Кліки на тих, що не пройшли')}</th><th title="${t('Average score of the tested top pages', 'Средняя оценка проверенных топ-страниц', 'Середня оцінка перевірених топ-сторінок')}">Lighthouse</th></tr></thead><tbody>
     ${list.map(x => { const u = x.s.siteUrl, on = X.open.has(u); return `<tr class="spr" data-a="spOpen" data-u="${esc(u)}"><td><button class="nm" aria-expanded="${on}">${avatar(u)}${esc(siteLabel(u))} <span class="muted">${on ? '▴' : '▾'}</span></button></td><td>${badge(x.status)}</td>${cell(x.r?.m, 'lcp')}${cell(x.r?.m, 'inp')}${cell(x.r?.m, 'cls')}
-      <td>${x.known.length ? `${x.known.length - x.bad.length} / ${x.known.length}` : '—'}</td><td>${x.badC ? fmt.int(x.badC) : x.known.length ? '0' : '—'}</td></tr>${on ? details(x) : ''}`; }).join('') || `<tr><td colspan="7" class="muted">${X.rec ? t('Nothing matches.', 'Ничего не найдено.', 'Нічого не знайдено.') : 'Loading…'}</td></tr>`}</tbody></table></div>
+      <td>${x.known.length ? `${x.known.length - x.bad.length} / ${x.known.length}` : '—'}</td><td>${x.badC ? fmt.int(x.badC) : x.known.length ? '0' : '—'}</td><td>${siteLabCell(x)}</td></tr>${on ? details(x) : ''}`; }).join('') || `<tr><td colspan="8" class="muted">${X.rec ? t('Nothing matches.', 'Ничего не найдено.', 'Нічого не знайдено.') : 'Loading…'}</td></tr>`}</tbody></table></div>
     <p class="foot">${t('Good: LCP up to 2.5 s, INP up to 200 ms, CLS up to 0.1. “No data” means too few Chrome visits for Google to report; Lighthouse still works for such pages. Checked once a day.', 'Хорошо: LCP до 2,5 с, INP до 200 мс, CLS до 0,1. «Нет данных» — у страницы слишком мало визитов из Chrome, чтобы Google показал цифры; Lighthouse для неё всё равно работает. Обновляется раз в день.', 'Добре: LCP до 2,5 с, INP до 200 мс, CLS до 0,1. «Немає даних» — у сторінки замало візитів із Chrome, щоб Google показав цифри; Lighthouse для неї все одно працює. Оновлюється раз на день.')}</p>`}`;
   }
 

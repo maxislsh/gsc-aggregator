@@ -1,14 +1,15 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612220907';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612220907';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612220907';
-import { demoProvider, brandOf } from './demo.js?v=202612220907';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612220907';
-import { UPDATES } from './updates.js?v=202612220907';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612220907';
-import { spark, drawChart } from './chart.js?v=202612220907';
-import { findGaps } from './gaps.js?v=202612220907';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612220907';
-import { speedPage } from './speed.js?v=202612220907';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612221354';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612221354';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612221354';
+import { demoProvider, brandOf } from './demo.js?v=202612221354';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612221354';
+import { UPDATES } from './updates.js?v=202612221354';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612221354';
+import { spark, drawChart } from './chart.js?v=202612221354';
+import { findGaps } from './gaps.js?v=202612221354';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612221354';
+import { speedPage } from './speed.js?v=202612221354';
+import { reportPage } from './report.js?v=202612221354';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -420,7 +421,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612220907').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612221354').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -835,7 +836,7 @@ async function gaStrip(u, sp) {
   const key = `${num}|${sp.key}`;
   try {
     if (!GA_CACHE.has(key)) GA_CACHE.set(key, (async () => {
-      const { gaProvider } = await import('../analytics/js/ga.js?v=202612211421');
+      const { gaProvider } = await import('../analytics/js/ga.js?v=202612221354');
       const ga = gaProvider(), GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }], prop = `properties/${num}`;
       const [cur, prev] = await Promise.all([ga.total(prop, sp.start, sp.end, {}, GO), sp.has ? ga.total(prop, sp.pstart, sp.pend, {}, GO) : null]);
       return { cur, prev };
@@ -885,6 +886,7 @@ function vSite(r) {
     <div class="row"><div class="tags">${tagsOf(u).map(tagHtml).join('')}<button class="addtag" data-a="edittags" data-u="${esc(u)}">${tagsOf(u).length ? 'Edit tags' : '+ tag'}</button></div>
     <button class="ghost" data-a="pin" data-u="${esc(u)}">${S.pins.has(u) ? 'Unpin' : 'Pin to top'}</button>
     ${pdProp(u) ? `<a class="ghost" href="analytics/#p/${esc(pdProp(u))}/seo">Open in Pulsedeck</a>` : ''}
+    <a class="ghost" href="#report-${slug(u)}">${t('Client report', 'Отчёт клиенту', 'Звіт клієнту')}</a>
     <button class="ghost" data-a="spSite" data-u="${esc(u)}">${t('Speed', 'Скорость', 'Швидкість')}</button>
     <a class="ghost" href="${esc(gsc)}" target="_blank" rel="noopener">Open in Search Console ↗</a></div></div>
   <div class="kpis">${M.map(m => `<button class="kpi ${D.on[m.k] ? 'sel' : 'off'}" style="--c:${m.color}" data-a="metric" data-k="${m.k}" aria-pressed="${!!D.on[m.k]}"><span class="l"><i></i>${m.label}</span><span class="v">${m.f(x.cur[m.k])}</span><span>${delta(x.cur[m.k], x.prev[m.k], m.kind)}${vsTxt(m.f, x.prev[m.k])}</span></button>`).join('')}</div>
@@ -1327,7 +1329,7 @@ let renewing = false, renewAfter = 0;
 document.addEventListener('pointerdown', e => {
   if (S.mode !== 'gsc' || renewing || Date.now() < renewAfter || !S.clientId) return;
   if (tokenLeft() > 10 * 6e4) return;
-  if (e.target.closest('[data-a=reauth], #connForm, #inspForm')) return;
+  if (e.target.closest('[data-a=reauth], [data-a=rpGa], #connForm, #inspForm')) return;
   renewing = true;
   const was = S.needAuth;
   signIn(S.clientId).then(() => { S.needAuth = false; S.error = ''; updateChrome(); if (was) sync(); })
@@ -1336,10 +1338,18 @@ document.addEventListener('pointerdown', e => {
 }, true);
 
 const Speed = speedPage({ S, provider: () => P, sites: () => filtered(true), avatar, waiting, expBtns, render: () => render(), updateChrome: () => updateChrome(), isOpen: () => route().name === 'speed', toast: m => toast(m) });
-const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, ai: vAI, tracked: vWatch, inspect: vInspect, indexing: vIndexing, speed: Speed.view, connect: vConnect };
+const Report = reportPage({ S, provider: () => P, sites: () => filtered(false), notesFor, brandRe, latest, earliest, updateChrome: () => updateChrome(), toast: m => toast(m) });
+function vReport(r) {
+  const html = Report.view(r);
+  if (!html) return S.sites.length && !S.syncing ? '<h1>Site not found</h1><p><a href="#sites">Back to all sites</a></p>' : waiting('Report');
+  after.push(() => Report.mount($('rp')));
+  return html;
+}
+const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, ai: vAI, tracked: vWatch, inspect: vInspect, indexing: vIndexing, speed: Speed.view, report: vReport, connect: vConnect };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('site-')) return { name: 'site', slug: h.slice(5) };
+  if (h.startsWith('report-')) return { name: 'report', slug: h.slice(7) };
   return { name: ROUTES[h] ? h : 'dashboard' };
 }
 
@@ -1358,6 +1368,7 @@ function updateChrome() {
 }
 
 function render() {
+  if (route().name === 'report' && Report.keep(route())) { updateChrome(); return; }
   cleanups.forEach(f => f()); cleanups = []; after = [];
   const r = route(), a = document.activeElement;
   const focus = a && a.id && view.contains(a) ? { id: a.id, sel: 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null } : null;
@@ -1375,7 +1386,7 @@ async function copyText(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Copy was blocked by the browser'); }
 }
 
-function resetData() { Speed.reset(); S.ai.key = ''; S.data.clear(); statC.clear(); bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; S.detail.site = null; }
+function resetData() { Speed.reset(); Report.reset(); S.ai.key = ''; S.data.clear(); statC.clear(); bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; S.detail.site = null; }
 function switchMode(mode) {
   S.mode = mode; LS.set('mode', mode);
   P = mode === 'gsc' ? gscProvider() : demoProvider();
@@ -1446,9 +1457,11 @@ const ACT = {
   dismiss: () => { S.error = ''; updateChrome(); },
   palgo: el => goPal(+el.dataset.n),
   ...Speed.act,
+  ...Report.act,
 };
 const INP = {
   ...Speed.inp,
+  ...Report.inp,
   q: debounce(el => { S.q = el.value; render(); }, 120),
   dq: debounce(el => { S.detail.q = el.value; el.classList.toggle('bad', !!regexError(el.value)); el.title = regexError(el.value); paintBd(); }, 120),
   inspText: el => { S.inspect.text = el.value; const b = document.querySelector('#inspForm .btn'); if (b && !S.inspect.running) { const n = [...new Set(el.value.split(/\s+/).filter(u => /^https?:\/\/\S+$/.test(u)))].length; b.textContent = tr('Inspect' + (n > 1 ? ' ' + fmt.int(Math.min(n, 2000)) + ' URLs' : '')); } },
@@ -1478,6 +1491,7 @@ const CHG = {
   inspSite: el => { S.inspect.site = el.value; render(); },
   inspTop: el => { S.inspect.top = +el.value; },
   ...Speed.chg,
+  ...Report.chg,
 };
 function saveRule() { LS.set('rule', S.rule); render(); }
 
@@ -1552,7 +1566,7 @@ function openPal() { $('pal').hidden = false; $('palQ').value = ''; palIdx = 0; 
 function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; if (DP) closeDP(); if (FP) closeFP(); }
 function palRender() {
   const q = $('palQ').value.toLowerCase().trim();
-  const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['AI Overviews and AI Mode', '#ai'], ['Tracked queries', '#tracked'], ['Inspect URL', '#inspect'], ['Indexing', '#indexing'], ['Connect and settings', '#connect']];
+  const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['AI Overviews and AI Mode', '#ai'], ['Tracked queries', '#tracked'], ['Inspect URL', '#inspect'], ['Indexing', '#indexing'], ['Report', '#report'], ['Connect and settings', '#connect']];
   palItems = [
     ...S.sites.filter(s => !q || s.siteUrl.toLowerCase().includes(q)).slice(0, 40).map(s => ({ label: siteLabel(s.siteUrl), href: '#site-' + slug(s.siteUrl), hint: st(s.siteUrl) ? fmt.compact(st(s.siteUrl).cur.clicks) + ' clicks' : '' })),
     ...pages.filter(([l]) => !q || l.toLowerCase().includes(q)).map(([label, href]) => ({ label, href, hint: 'Page' })),
@@ -1582,7 +1596,7 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'spKeyForm') Speed.saveKey($('spKey').value);
 });
 document.addEventListener('keydown', e => {
-  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !!document.activeElement?.isContentEditable;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); return; }
   if (e.key === '/' && !typing) { e.preventDefault(); openPal(); return; }
   if (e.key === 'Escape') closeOverlays();
@@ -1593,7 +1607,7 @@ $('palQ').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); goPal(palIdx); }
 });
 $('openPal').addEventListener('click', openPal);
-$('refresh').addEventListener('click', () => { S.ai.key = ''; bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; sync({ force: true }); });
+$('refresh').addEventListener('click', () => { Report.refresh(); S.ai.key = ''; bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; sync({ force: true }); });
 // Theme: follow the system, or force light or dark. Saved per browser.
 const THEMES = { auto: ['System theme', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'],
   light: ['Light theme', '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],

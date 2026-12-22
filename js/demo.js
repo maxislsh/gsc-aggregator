@@ -1,6 +1,6 @@
 // Made-up data with the same shape as the Search Console API, so the whole UI
 // can be tried without a Google account. Deterministic: same site, same numbers.
-import { addDays, today, parse, matcher } from './util.js?v=202612220907';
+import { addDays, today, parse, matcher } from './util.js?v=202612221354';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -111,7 +111,7 @@ export function demoProvider() {
   const end = addDays(today(), -2);
   const series = new Map(), tagOf = new Map(SITES);
   const get = s => { if (!series.has(s)) series.set(s, genSeries(s, end)); return series.get(s); };
-  return {
+  const self = {
     id: 'demo',
     defaultTags: () => Object.fromEntries(SITES.map(([u, t]) => [u, [t]])),
     async listSites() { await sleep(150); return SITES.map(([u]) => ({ siteUrl: u, permissionLevel: 'siteOwner' })); },
@@ -190,6 +190,34 @@ export function demoProvider() {
       });
       return out;
     },
+    // Google Analytics for the client report: the calls it makes to analytics/js/ga.js, in the same
+    // shape, with sessions that follow this site's clicks.
+    ga(site) {
+      const r0 = rng(hash(site + 'ga')), cr = 0.012 + r0() * 0.03;
+      const EV = [['generate_lead', 0.6], ['phone_click', 0.3], ['form_submit', 0.1]];
+      const CH = [['Organic Search', 0.5, 1], ['Direct', 0.2, 0.9], ['Paid Search', 0.13, 1.2], ['Organic Social', 0.07, 0.4], ['Referral', 0.06, 0.8], ['Email', 0.04, 1.5]];
+      // How much of all traffic and of all key events the asked filters keep.
+      const google = extra => extra.some(x => x.value === 'google / organic');
+      const evShare = extra => { const x = extra.find(e => e.regex); return x ? EV.filter(([n]) => new RegExp(x.regex, 'i').test(n)).reduce((s, [, w]) => s + w, 0) : 1; };
+      const base = (a, b) => { const r = rng(hash(site + a + 'ga')); const s = get(site).filter(x => x.date >= a && x.date <= b).reduce((n, x) => n + x.c, 0) * 0.93; return { s, k: s * cr * (0.8 + r() * 0.4) }; };
+      const month = (a, b, extra) => { const o = base(a, b), all = google(extra) ? 1 : 2; return { s: Math.round(o.s * all), k: Math.round(o.k * all * evShare(extra)) }; };
+      return {
+        async total(_, a, b, f, extra = []) { await sleep(80); return month(a, b, extra); },
+        async breakdown(_, dim, a, b, f, limit, extra = []) {
+          await sleep(120);
+          const o = base(a, b), share = evShare(extra);
+          if (dim === 'eventName') return [{ key: 'page_view', s: Math.round(o.s * 5), k: 0 }, ...EV.map(([key, w]) => ({ key, s: Math.round(o.k * 2 * w), k: Math.round(o.k * 2 * w) }))];
+          if (dim === 'sessionDefaultChannelGroup') return CH.map(([key, w, boost]) => ({ key, s: Math.round(o.s * 2 * w), k: Math.round(o.k * 2 * w * boost * share) }));
+          const pages = await self.breakdown(site, 'page', a, b, f), sum = pages.reduce((n, x) => n + x.c, 0) || 1;
+          return pages.map(x => ({ key: x.key.replace(/^https?:\/\/[^/]+/, ''), s: x.c, k: Math.round(o.k * share * x.c / sum) }));
+        },
+        async monthly(_, a, b, f, extra = []) {
+          await sleep(80);
+          const ms = [...new Set(get(site).filter(x => x.date >= a && x.date <= b).map(x => x.date.slice(0, 7)))];
+          return ms.map(m => ({ ym: m.replace('-', ''), ...month(m + '-01', m + '-31', extra) }));
+        },
+      };
+    },
     // Same shape as psi.js returns. Pages of one site are about as fast as each other.
     async crux(target, form) {
       await sleep(10 + Math.random() * 30);
@@ -239,4 +267,5 @@ export function demoProvider() {
       } };
     },
   };
+  return self;
 }
