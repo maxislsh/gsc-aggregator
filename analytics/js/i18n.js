@@ -1,7 +1,7 @@
 // Interface languages. English is the source text in the code; this file maps it to
 // Russian and Ukrainian. A MutationObserver translates the page as it renders, so
 // views stay written in English. t() is for text built from parts in code.
-import { setLocale } from './util.js?v=202612221349';
+import { setLocale } from './util.js?v=202612240918';
 
 export const LANGS = [['en', 'EN'], ['uk', 'UA'], ['ru', 'RU']];
 let lang = 'en';
