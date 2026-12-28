@@ -1,15 +1,15 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612221354';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612221354';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612221354';
-import { demoProvider, brandOf } from './demo.js?v=202612221354';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612221354';
-import { UPDATES } from './updates.js?v=202612221354';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612221354';
-import { spark, drawChart } from './chart.js?v=202612221354';
-import { findGaps } from './gaps.js?v=202612221354';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612221354';
-import { speedPage } from './speed.js?v=202612221354';
-import { reportPage } from './report.js?v=202612221354';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612280656';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612280656';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612280656';
+import { demoProvider, brandOf } from './demo.js?v=202612280656';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612280656';
+import { UPDATES } from './updates.js?v=202612280656';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612280656';
+import { spark, drawChart } from './chart.js?v=202612280656';
+import { findGaps } from './gaps.js?v=202612280656';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612280656';
+import { speedPage } from './speed.js?v=202612280656';
+import { reportPage } from './report.js?v=202612280656';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -118,7 +118,8 @@ const DEVICES = [['', 'All devices'], ['MOBILE', 'Mobile'], ['DESKTOP', 'Desktop
 const cName = k => countryName(k, getLang());
 const fKey = () => { const f = S.filt; return f.type === 'web' && !f.country && !f.device && !f.page && !f.query ? '' : [f.type, f.country, f.device, f.page].join('|') + (f.query ? '|q:' + f.query : ''); };
 const fCount = () => { const f = S.filt; return (f.type !== 'web') + !!f.country + !!f.device + !!f.page + !!f.query; };
-const chartEvents = () => S.showUpd ? UPDATES : [];
+// An update Google has only announced has no rollout dates yet, so it is not drawn.
+const chartEvents = () => S.showUpd ? UPDATES.filter(u => !u.announced) : [];
 const vsTxt = (f, v) => span().has ? ` <span class="muted">${t('vs', 'против', 'проти')} ${f(v)}</span>` : '';
 
 function agg(days) {
@@ -421,7 +422,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612221354').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612280656').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -836,7 +837,7 @@ async function gaStrip(u, sp) {
   const key = `${num}|${sp.key}`;
   try {
     if (!GA_CACHE.has(key)) GA_CACHE.set(key, (async () => {
-      const { gaProvider } = await import('../analytics/js/ga.js?v=202612221354');
+      const { gaProvider } = await import('../analytics/js/ga.js?v=202612280656');
       const ga = gaProvider(), GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }], prop = `properties/${num}`;
       const [cur, prev] = await Promise.all([ga.total(prop, sp.start, sp.end, {}, GO), sp.has ? ga.total(prop, sp.pstart, sp.pend, {}, GO) : null]);
       return { cur, prev };

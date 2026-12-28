@@ -2,11 +2,11 @@
 // "Save as PDF" makes the file, so text stays selectable and links keep working.
 // Search Console numbers come from the app's provider; leads come from Google Analytics 4
 // through Pulsedeck's client and its own Google sign-in (see analytics/js/ga.js).
-import { esc, addDays, iso, parse, siteLabel, slug, range } from './util.js?v=202612221354';
-import { LS } from './store.js?v=202612221354';
-import { t, getLang, LANGS } from './i18n.js?v=202612221354';
-import { AuthError } from './gsc.js?v=202612221354';
-import { UPDATES } from './updates.js?v=202612221354';
+import { esc, addDays, iso, parse, siteLabel, slug, range } from './util.js?v=202612280656';
+import { LS } from './store.js?v=202612280656';
+import { t, getLang, LANGS } from './i18n.js?v=202612280656';
+import { AuthError } from './gsc.js?v=202612280656';
+import { UPDATES } from './updates.js?v=202612280656';
 
 const LOCALE = { en: 'en-GB', ru: 'ru-RU', uk: 'uk-UA' };
 const GOOGLE = [{ field: 'sessionSourceMedium', value: 'google / organic' }];
@@ -88,7 +88,7 @@ export function reportPage({ S, provider, sites, notesFor, brandRe, latest, earl
     return { m, pm, days: days(m), prevDays: pm ? days(pm) : null, cur: sum(days(m)), prev: pm ? sum(days(pm)) : null, queries: join(q, qp), pages: join(pg, pgp), trend, from };
   }
 
-  const gaModule = () => import('../analytics/js/ga.js?v=202612221354');
+  const gaModule = () => import('../analytics/js/ga.js?v=202612280656');
   function mappedProp(u) { try { return JSON.parse(localStorage.getItem('pulsedeck:hostmap') || '{}')[hostKey(u)] || ''; } catch { return ''; } }
   async function loadLeads(P, u, m, pm) {
     let ga, prop = 'demo', props = null;
@@ -205,7 +205,7 @@ export function reportPage({ S, provider, sites, notesFor, brandRe, latest, earl
     const mv = movers(sc);
     if (mv.up[0]) out.push(T('The page that gained the most clicks', 'Больше всего кликов прибавила страница', 'Найбільше кліків додала сторінка') + ` ${pathOf(mv.up[0].key)}: +${num(mv.up[0].d)}.`);
     if (mv.down[0]) out.push(T('The page that lost the most clicks', 'Больше всего кликов потеряла страница', 'Найбільше кліків втратила сторінка') + ` ${pathOf(mv.down[0].key)}: −${num(-mv.down[0].d)}.`);
-    const upd = UPDATES.filter(x => x.start <= last(sc.m) && (!x.end || x.end >= first(sc.m)));
+    const upd = UPDATES.filter(x => !x.announced && x.start <= last(sc.m) && (!x.end || x.end >= first(sc.m)));
     if (upd.length) out.push(T('Google updates during the month', 'Апдейты Google в этом месяце', 'Апдейти Google цього місяця') + ': ' + upd.map(x =>
       `${{ core: T('core', 'основной', 'основний'), spam: T('spam', 'спам-апдейт', 'спам-апдейт') }[x.kind] || x.kind} (${x.end === x.start ? day(x.start) : `${T('from', 'с', 'з')} ${day(x.start)}${x.end ? ` ${T('to', 'по', 'до')} ${day(x.end)}` : ''}`})`).join(', ') + '.');
     const near = sc.queries.filter(r => r.p >= 4 && r.p <= 10 && r.i >= 50 && !re?.test(r.key)).sort((a, b) => b.i - a.i).slice(0, 3);
@@ -366,7 +366,7 @@ export function reportPage({ S, provider, sites, notesFor, brandRe, latest, earl
       rpReset: el => { const text = { ...cfg().text }; delete text[textKey(el.dataset.k)]; setCfg({ text }); draw(); },
       rpGa: async () => {
         try {
-          const [mod, conf] = await Promise.all([gaModule(), import('../analytics/js/config.js?v=202612221354')]);
+          const [mod, conf] = await Promise.all([gaModule(), import('../analytics/js/config.js?v=202612280656')]);
           let id = ''; try { id = JSON.parse(localStorage.getItem('pulsedeck:clientId') || '""'); } catch {}
           await mod.signIn(id || conf.DEFAULT_CLIENT_ID);
           load(true);
