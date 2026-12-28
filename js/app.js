@@ -1,15 +1,15 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612280656';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612280656';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612280656';
-import { demoProvider, brandOf } from './demo.js?v=202612280656';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612280656';
-import { UPDATES } from './updates.js?v=202612280656';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612280656';
-import { spark, drawChart } from './chart.js?v=202612280656';
-import { findGaps } from './gaps.js?v=202612280656';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612280656';
-import { speedPage } from './speed.js?v=202612280656';
-import { reportPage } from './report.js?v=202612280656';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612281646';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612281646';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612281646';
+import { demoProvider, brandOf } from './demo.js?v=202612281646';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612281646';
+import { UPDATES } from './updates.js?v=202612281646';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612281646';
+import { spark, drawChart } from './chart.js?v=202612281646';
+import { findGaps } from './gaps.js?v=202612281646';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612281646';
+import { speedPage } from './speed.js?v=202612281646';
+import { reportPage } from './report.js?v=202612281646';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -422,7 +422,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612280656').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612281646').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -837,7 +837,7 @@ async function gaStrip(u, sp) {
   const key = `${num}|${sp.key}`;
   try {
     if (!GA_CACHE.has(key)) GA_CACHE.set(key, (async () => {
-      const { gaProvider } = await import('../analytics/js/ga.js?v=202612280656');
+      const { gaProvider } = await import('../analytics/js/ga.js?v=202612281646');
       const ga = gaProvider(), GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }], prop = `properties/${num}`;
       const [cur, prev] = await Promise.all([ga.total(prop, sp.start, sp.end, {}, GO), sp.has ? ga.total(prop, sp.pstart, sp.pend, {}, GO) : null]);
       return { cur, prev };

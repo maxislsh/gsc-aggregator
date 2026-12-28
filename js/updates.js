@@ -5,7 +5,7 @@
 export const UPDATES = [
   { name: "January 2027 core update", kind: 'core', start: '2027-01-01', end: null, announced: true },
   { name: "December 2026 spam update", kind: 'spam', start: '2026-12-08', end: '2026-12-09' },
-  { name: "December 2026 core update", kind: 'core', start: '2026-11-24', end: '2026-12-18' },
+  { name: "December 2026 core update", kind: 'core', start: '2026-12-01', end: '2026-12-18', announced: true },
   { name: "November 2026 core update", kind: 'core', start: '2026-11-10', end: '2026-11-24' },
   { name: "September 2026 spam update", kind: 'spam', start: '2026-09-24', end: '2026-10-08' },
   { name: "August 2026 spam update", kind: 'spam', start: '2026-08-18', end: '2026-08-21' },
