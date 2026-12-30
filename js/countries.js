@@ -10,3 +10,4 @@ export function countryName(code, lang = 'en') {
   catch { return k.toUpperCase(); }
 }
 export const ALL_COUNTRIES = Object.keys(A2);
+export const alpha2 = code => A2[String(code || '').toLowerCase()] || '';

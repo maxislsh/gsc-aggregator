@@ -1,15 +1,16 @@
-import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612281646';
-import { countryName, ALL_COUNTRIES } from './countries.js?v=202612281646';
-import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612281646';
-import { demoProvider, brandOf } from './demo.js?v=202612281646';
-import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612281646';
-import { UPDATES } from './updates.js?v=202612281646';
-import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612281646';
-import { spark, drawChart } from './chart.js?v=202612281646';
-import { findGaps } from './gaps.js?v=202612281646';
-import { DEFAULT_CLIENT_ID } from './config.js?v=202612281646';
-import { speedPage } from './speed.js?v=202612281646';
-import { reportPage } from './report.js?v=202612281646';
+import { esc, fmt, addDays, today, range, shortDate, longDate, parse, getLocale, siteLabel, slug, hostOf, change, debounce, pool, toCSV, toXLSX, download, hue, matcher, isRegexQ, regexError } from './util.js?v=202612301343';
+import { countryName, ALL_COUNTRIES } from './countries.js?v=202612301343';
+import { LS, idbGet, idbSet, idbClear } from './store.js?v=202612301343';
+import { demoProvider, brandOf } from './demo.js?v=202612301343';
+import { gscProvider, signIn, signOut, hasToken, tokenLeft, AuthError } from './gsc.js?v=202612301343';
+import { UPDATES } from './updates.js?v=202612301343';
+import { setLang, getLang, tr, t, LANGS } from './i18n.js?v=202612301343';
+import { spark, drawChart } from './chart.js?v=202612301343';
+import { findGaps } from './gaps.js?v=202612301343';
+import { DEFAULT_CLIENT_ID } from './config.js?v=202612301343';
+import { speedPage } from './speed.js?v=202612301343';
+import { serpPage } from './serpview.js?v=202612301343';
+import { reportPage } from './report.js?v=202612301343';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -422,7 +423,7 @@ function paintBd() {
   mapCleanup?.(); mapCleanup = null;
   if (D.dim === 'country' && D.rows && $('mapbox')) {
     const rows = D.rows.filter(r => !r.lost), mode = D.map === 'change' && !span().has ? 'clicks' : D.map;
-    import('./map.js?v=202612281646').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
+    import('./map.js?v=202612301343').then(m => { if ($('mapbox') && S.detail.dim === 'country') mapCleanup = m.drawMap($('mapbox'), rows, { mode, name: cName, tr }); })
       .catch(() => { const b = $('mapbox'); if (b) b.innerHTML = '<p class="muted">Map could not load.</p>'; });
   }
 }
@@ -792,6 +793,7 @@ const EXPORTS = {
   alerts: () => ({ name: `alerts-${latest()}`, rows: alertsList().map(a => ({ site: a.s.siteUrl, metric: S.rule.metric, before: a.pv, now: a.cv, change_pct: (a.ch * 100).toFixed(1) })) }),
   indexing: () => ({ name: `sitemaps-${today()}`, rows: indexRows().flatMap(x => x.list.length ? x.list.map(m => ({ site: x.s.siteUrl, status: x.status, sitemap: m.path, submitted: (m.contents || []).reduce((b, c) => b + Number(c.submitted || 0), 0), errors: m.errors, warnings: m.warnings, last_read: m.lastDownloaded || '' })) : [{ site: x.s.siteUrl, status: x.status, sitemap: '', submitted: '', errors: '', warnings: '', last_read: '' }]) }),
   speed: () => ({ name: `core-web-vitals-${today()}`, rows: Speed.exportRows() }),
+  serp: () => ({ name: Serp.exportName(), rows: Serp.exportRows() }),
   inspect: () => ({ name: `url-inspection-${today()}`, rows: inspRows() }),
   ai: () => ({ name: `ai-overviews-${span().end}`, rows: aiRows().filter(r => r.state === 'ok').map(r => ({ site: r.s.siteUrl, ai_clicks: r.cur.c, ai_clicks_prev: r.prev?.c ?? '', ai_impressions: r.cur.i, ai_impressions_prev: r.prev?.i ?? '', ai_ctr: pct(r.cur.i ? r.cur.c / r.cur.i : 0), share_of_impressions: pct(r.sh) })) }),
   watch: () => ({ name: `tracked-queries-${span().end}`, rows: watchRows().map(w => ({ query: w.q, site: w.site, position: w.cur.p ? w.cur.p.toFixed(1) : '', position_prev: w.prev?.p ? w.prev.p.toFixed(1) : '', clicks: w.cur.c, clicks_prev: w.prev?.c ?? '', impressions: w.cur.i, impressions_prev: w.prev?.i ?? '', last_day_position: w.last ? w.last.toFixed(1) : '' })) }),
@@ -811,7 +813,7 @@ function exportSettings() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k.startsWith('serpdeck:') && !/^serpdeck:(token|psiKey|sites:)/.test(k)) out[k.slice(9)] = JSON.parse(localStorage.getItem(k));
+    if (k.startsWith('serpdeck:') && !/^serpdeck:(token|psiKey|bdKey|sites:)/.test(k)) out[k.slice(9)] = JSON.parse(localStorage.getItem(k));
   }
   const text = JSON.stringify({ app: 'serpdeck', version: 1, exported: new Date().toISOString(), settings: out }, null, 2);
   if (!download(`serpdeck-settings-${today()}.json`, text, 'application/json')) copyText(text, 'Settings');
@@ -820,7 +822,7 @@ async function importSettings(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'serpdeck' || !j.settings) throw new Error('bad');
-    for (const [k, v] of Object.entries(j.settings)) if (!/^(token|psiKey|sites:)/.test(k)) LS.set(k, v);
+    for (const [k, v] of Object.entries(j.settings)) if (!/^(token|psiKey|bdKey|sites:)/.test(k)) LS.set(k, v);
     toast('Settings imported'); setTimeout(() => location.reload(), 600);
   } catch { toast('This is not a SERPdeck settings file'); }
 }
@@ -837,7 +839,7 @@ async function gaStrip(u, sp) {
   const key = `${num}|${sp.key}`;
   try {
     if (!GA_CACHE.has(key)) GA_CACHE.set(key, (async () => {
-      const { gaProvider } = await import('../analytics/js/ga.js?v=202612281646');
+      const { gaProvider } = await import('../analytics/js/ga.js?v=202612301343');
       const ga = gaProvider(), GO = [{ field: 'sessionSourceMedium', value: 'google / organic' }], prop = `properties/${num}`;
       const [cur, prev] = await Promise.all([ga.total(prop, sp.start, sp.end, {}, GO), sp.has ? ga.total(prop, sp.pstart, sp.pend, {}, GO) : null]);
       return { cur, prev };
@@ -1339,6 +1341,7 @@ document.addEventListener('pointerdown', e => {
 }, true);
 
 const Speed = speedPage({ S, provider: () => P, sites: () => filtered(true), avatar, waiting, expBtns, render: () => render(), updateChrome: () => updateChrome(), isOpen: () => route().name === 'speed', toast: m => toast(m) });
+const Serp = serpPage({ S, provider: () => P, matchSite, expBtns, render: () => render(), updateChrome: () => updateChrome(), isOpen: () => route().name === 'serp', toast: m => toast(m), copyText });
 const Report = reportPage({ S, provider: () => P, sites: () => filtered(false), notesFor, brandRe, latest, earliest, updateChrome: () => updateChrome(), toast: m => toast(m) });
 function vReport(r) {
   const html = Report.view(r);
@@ -1346,7 +1349,7 @@ function vReport(r) {
   after.push(() => Report.mount($('rp')));
   return html;
 }
-const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, ai: vAI, tracked: vWatch, inspect: vInspect, indexing: vIndexing, speed: Speed.view, report: vReport, connect: vConnect };
+const ROUTES = { dashboard: vDash, sites: vSites, site: vSite, movers: vMovers, alerts: vAlerts, ai: vAI, tracked: vWatch, inspect: vInspect, indexing: vIndexing, speed: Speed.view, serp: Serp.view, report: vReport, connect: vConnect };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('site-')) return { name: 'site', slug: h.slice(5) };
@@ -1387,7 +1390,7 @@ async function copyText(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Copy was blocked by the browser'); }
 }
 
-function resetData() { Speed.reset(); Report.reset(); S.ai.key = ''; S.data.clear(); statC.clear(); bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; S.detail.site = null; }
+function resetData() { Speed.reset(); Serp.reset(); Report.reset(); S.ai.key = ''; S.data.clear(); statC.clear(); bdCache.clear(); insCache.clear(); S.wdata.clear(); S.detail.rows = null; S.detail.site = null; }
 function switchMode(mode) {
   S.mode = mode; LS.set('mode', mode);
   P = mode === 'gsc' ? gscProvider() : demoProvider();
@@ -1458,10 +1461,12 @@ const ACT = {
   dismiss: () => { S.error = ''; updateChrome(); },
   palgo: el => goPal(+el.dataset.n),
   ...Speed.act,
+  ...Serp.act,
   ...Report.act,
 };
 const INP = {
   ...Speed.inp,
+  ...Serp.inp,
   ...Report.inp,
   q: debounce(el => { S.q = el.value; render(); }, 120),
   dq: debounce(el => { S.detail.q = el.value; el.classList.toggle('bad', !!regexError(el.value)); el.title = regexError(el.value); paintBd(); }, 120),
@@ -1492,6 +1497,7 @@ const CHG = {
   inspSite: el => { S.inspect.site = el.value; render(); },
   inspTop: el => { S.inspect.top = +el.value; },
   ...Speed.chg,
+  ...Serp.chg,
   ...Report.chg,
 };
 function saveRule() { LS.set('rule', S.rule); render(); }
@@ -1567,7 +1573,7 @@ function openPal() { $('pal').hidden = false; $('palQ').value = ''; palIdx = 0; 
 function closeOverlays() { $('pal').hidden = true; $('dlg').hidden = true; if (DP) closeDP(); if (FP) closeFP(); }
 function palRender() {
   const q = $('palQ').value.toLowerCase().trim();
-  const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['AI Overviews and AI Mode', '#ai'], ['Tracked queries', '#tracked'], ['Inspect URL', '#inspect'], ['Indexing', '#indexing'], ['Report', '#report'], ['Connect and settings', '#connect']];
+  const pages = [['Dashboard', '#dashboard'], ['Sites', '#sites'], ['Movers', '#movers'], ['Alerts', '#alerts'], ['AI Overviews and AI Mode', '#ai'], ['Tracked queries', '#tracked'], ['Inspect URL', '#inspect'], ['Indexing', '#indexing'], ['Google results', '#serp'], ['Report', '#report'], ['Connect and settings', '#connect']];
   palItems = [
     ...S.sites.filter(s => !q || s.siteUrl.toLowerCase().includes(q)).slice(0, 40).map(s => ({ label: siteLabel(s.siteUrl), href: '#site-' + slug(s.siteUrl), hint: st(s.siteUrl) ? fmt.compact(st(s.siteUrl).cur.clicks) + ' clicks' : '' })),
     ...pages.filter(([l]) => !q || l.toLowerCase().includes(q)).map(([label, href]) => ({ label, href, hint: 'Page' })),
@@ -1595,6 +1601,9 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'groupForm') saveGroupDlg();
   if (e.target.id === 'watchForm') addWatchForm();
   if (e.target.id === 'spKeyForm') Speed.saveKey($('spKey').value);
+  if (e.target.id === 'seForm') Serp.submit();
+  if (e.target.id === 'seKeyForm') Serp.saveKey($('seKey').value, $('seZone').value);
+  if (e.target.id === 'seMineForm') Serp.setMine($('seMine').value);
 });
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !!document.activeElement?.isContentEditable;

@@ -8,6 +8,7 @@ No server, no database, no build step: just static files you can host on GitHub 
 - **Google updates on charts**: confirmed core and spam updates are shaded on every chart (list in `js/updates.js`).
 - **Indexing**: sitemap status, submitted URLs, errors, warnings and when Google last read them, for every site.
 - **Speed**: Core Web Vitals (LCP, INP, CLS from real Chrome users) for every site and its top pages by clicks, phone or desktop, plus a Lighthouse test with the main fixes for any page. Needs a free Google API key, see below.
+- **SERP**: Google results for any query, country, language and device; every ranking page taken apart (meta tags, headings, text size, images, links, Schema.org); a comparison with your page and a brief for the writer. Needs a Bright Data key and the helper extension, see below.
 - **Languages**: English, Ukrainian and Russian (`js/i18n.js`). Light, dark or system theme.
 - **Insights on each site**: queries almost in the top 3, queries with unusually low CTR, keyword cannibalization and pages losing clicks week after week.
 - **Page groups**: group pages by your own URL rules (or by first folder automatically) and see clicks, share and change per section; one click shows a section on all charts.
@@ -65,6 +66,15 @@ To spare teammates from pasting the client ID, put it in `js/config.js`. A clien
 
 Chrome UX Report allows 150 requests a minute, so 30 sites with 10 pages each take about two and a half minutes. Results are kept for a day.
 
+## SERP page: Bright Data key and Chrome extension (one-time)
+
+1. Sign up at [brightdata.com](https://brightdata.com/cp/start), create a **SERP API** zone and copy its name and your API key to the **SERP** page. As of December 2026 Bright Data [advertises](https://brightdata.com/blog/web-data/best-free-serp-apis) 5,000 free requests a month without a card. Every 10 results cost one request.
+2. Download `serpdeck-extension.zip` from the SERP page, unpack it, open `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the folder. Reload SERPdeck.
+
+The extension (`extension/`) exists because a web page may not download other sites. It answers only the SERPdeck addresses listed in `extension/manifest.json`; add your own address there if you host a copy. After changing it, raise its version and run `extension/build.sh`. Pages are parsed in SERPdeck itself (`js/pageparse.js`), so parser changes need no new extension.
+
+Limits: pages drawn by scripts have almost no text in their HTML and are left out of the comparison; some sites refuse downloads.
+
 ## Run locally
 
 ES modules need an HTTP server (opening `file://` won't work):
@@ -83,6 +93,11 @@ js/app.js       state, views, routing, events
 js/gsc.js       OAuth + Search Console API client
 js/speed.js     Speed page: Core Web Vitals and Lighthouse
 js/report.js    monthly client report (PDF through the print dialog)
+js/serpview.js  SERP page: results, page tables, comparison, brief
+js/serp.js      talks to the extension, reads Bright Data's answer
+js/pageparse.js page facts from HTML, comparison with the top
+js/serpdemo.js  made-up results and pages for demo mode
+extension/      Chrome extension that downloads pages
 js/psi.js       Chrome UX Report and PageSpeed Insights API client
 js/demo.js      deterministic demo data with the same shape as the API
 js/gaps.js      content gap detection (what pages are about, topics)
