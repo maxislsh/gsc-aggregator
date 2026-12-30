@@ -65,3 +65,16 @@ export async function idbClear(store) {
     } catch { res(); }
   });
 }
+
+export async function idbDel(store, key) {
+  mem[store].delete(key);
+  const d = await db();
+  if (!d) return;
+  return new Promise(res => {
+    try {
+      const tx = d.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = tx.onerror = () => res();
+    } catch { res(); }
+  });
+}

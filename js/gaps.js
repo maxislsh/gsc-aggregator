@@ -18,7 +18,7 @@ const ENDING = /(иями|ями|ами|ией|иям|ием|иях|ого|ег�
 
 const wordCache = new Map();
 // One spelling for Cyrillic words and their Latin forms in URLs: "импланты" and "implanty" both start with "implant".
-function norm(w) {
+export function norm(w) {
   let s = wordCache.get(w);
   if (s !== undefined) return s;
   s = w;
@@ -29,8 +29,8 @@ function norm(w) {
   wordCache.set(w, s);
   return s;
 }
-const split = s => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
-const isWord = w => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w);
+export const split = s => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+export const isWord = w => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w);
 export const topicWords = q => [...new Set(split(q).filter(isWord).map(norm))].filter(w => w.length > 1);
 
 // Two forms of one word share a long enough start.

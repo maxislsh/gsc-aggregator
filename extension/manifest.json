@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "SERPdeck helper",
+  "version": "1.0.0",
+  "description": "Lets the SERPdeck page get Google results from Bright Data and download the ranking pages for analysis.",
+  "icons": { "128": "icon.png" },
+  "minimum_chrome_version": "110",
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "content_scripts": [
+    { "matches": ["https://maxislsh.github.io/gsc-aggregator/*", "http://localhost:8080/*"], "js": ["bridge.js"], "run_at": "document_start" }
+  ]
+}
