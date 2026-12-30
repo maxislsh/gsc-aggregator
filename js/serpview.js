@@ -1,14 +1,14 @@
 // The SERP page: Google results for any query, country and language, the pages behind them taken apart,
 // a comparison with the user's page and a brief for the writer. app.js passes in what is shared.
-import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301343';
-import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301343';
-import { t, getLang } from './i18n.js?v=202612301343';
-import { AuthError } from './gsc.js?v=202612301343';
-import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301343';
-import { helper, ping, searchPage, fetchPage, runSearch, googleUrl } from './serp.js?v=202612301343';
-import { parsePage, compare } from './pageparse.js?v=202612301343';
-import { demoSerp } from './serpdemo.js?v=202612301343';
-import { demoProvider } from './demo.js?v=202612301343';
+import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301402';
+import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301402';
+import { t, getLang } from './i18n.js?v=202612301402';
+import { AuthError } from './gsc.js?v=202612301402';
+import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301402';
+import { helper, ping, searchPage, fetchPage, runSearch, googleUrl, isGoto } from './serp.js?v=202612301402';
+import { parsePage, compare } from './pageparse.js?v=202612301402';
+import { demoSerp } from './serpdemo.js?v=202612301402';
+import { demoProvider } from './demo.js?v=202612301402';
 
 const KEEP = 60, MAX_Q = 50, FREE = 5000;
 const LANGS = ['en', 'uk', 'ru', 'pl', 'de', 'fr', 'it', 'es', 'pt', 'pt-BR', 'nl', 'cs', 'sk', 'ro', 'hu', 'bg', 'el', 'tr', 'ar', 'iw', 'hi', 'id', 'vi', 'th', 'ja', 'ko', 'zh-CN', 'zh-TW', 'sv', 'da', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl', 'ka', 'hy', 'az', 'kk'];
@@ -17,6 +17,13 @@ const langName = l => { try { return new Intl.DisplayNames([getLang()], { type: 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 const path = u => { try { const x = new URL(u); return decodeURI(x.pathname + x.search); } catch { return u; } };
 const same = (a, b) => { const n = u => String(u).replace(/#.*$/, '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''); return n(a) === n(b); };
+// Until a google.com/goto link is opened, the site is known only from the line Google shows.
+const hostOfRow = o => isGoto(o.url) ? (o.shown || '').split(/[\s›/]/)[0] || 'google.com' : host(o.url);
+const pathOfRow = o => isGoto(o.url) ? (o.shown || '').replace(/^[^\s›/]+\s*/, '') : path(o.url);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Google lets a few of these links from one page of results through at once and then makes the visitor wait,
+// so they are opened one by one with a pause.
+const GOTO_PAUSE = 4500, GOTO_WAIT = 25000;
 const A = (u, s, c = '') => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"${c}>${s}</a>`;
 const md = s => String(s).replace(/\s+/g, ' ').replace(/\|/g, '/');
 
@@ -27,7 +34,7 @@ const NUM = () => ({ words: t('Words in the text', 'Слов в тексте', '
 
 export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome, isOpen, toast, copyText }) {
   const X = { text: '', gl: LS.get('seGl', ''), hl: LS.get('seHl', ''), device: LS.get('seDev', 'mobile'), depth: LS.get('seDepth', 10), ai: LS.get('seAi', false), site: '',
-    sample: false, demoSites: [], rec: null, recId: '', loading: false, cur: null, tab: 'results', openPage: '', busy: false, run: 0, note: '', err: '', setup: false, helper: null, mineBusy: false, draftKey: null, draftZone: null, draftMine: null, loadingQ: false };
+    sample: false, demoSites: [], rec: null, recId: '', loading: false, cur: null, tab: 'results', openPage: '', busy: false, run: 0, err: '', setup: false, helper: null, mineBusy: false, draftKey: null, draftZone: null, draftMine: null, loadingQ: false, live: new Map() };
   const demo = () => S.mode === 'demo' || X.sample;
   let demoSource = null;
   const demoSrc = () => demoSource ||= demoSerp();
@@ -61,7 +68,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
   const saveList = () => idbSet('series', X.recId, X.rec);
   const saveRun = (r, k = X.recId) => idbSet('series', k + '|' + r.id, r);
   async function open(rid) {
-    const k = id(), r = await idbGet('series', k + '|' + rid);
+    const k = id(), r = X.live.get(rid) || await idbGet('series', k + '|' + rid);
     if (k !== id()) return;
     X.openPage = ''; X.draftMine = null;
     if (r) X.cur = r; else { X.rec = X.rec.filter(x => x.id !== rid); saveList(); }
@@ -74,12 +81,36 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
   }
   const why = e => ({ bad: t('this address cannot be opened', 'этот адрес открыть нельзя', 'цю адресу відкрити не можна'), timeout: t('no answer in 28 seconds', 'нет ответа за 28 секунд', 'немає відповіді за 28 секунд'), net: t('the site refused the connection', 'сайт не принял соединение', 'сайт не прийняв з’єднання'), type: t('not a web page', 'это не веб-страница', 'це не вебсторінка') }[e.code] || e.message);
 
-  async function loadPages(r, urls, alive) {
-    await pool(urls, 4, async url => {
-      if (!alive()) return;
-      try { r.pages[url] = await getPage(url, r.q.hl); }
-      catch (e) { if (e.code === 'silent' || e.code === 'gone') { X.helper = false; } r.pages[url] = { err: why(e) }; }
-    }, () => { if (alive()) redraw(); });
+  // Opens the page behind a result. A goto link is replaced with the real address once it is known.
+  async function loadRow(r, o) {
+    const from = o.url, settle = url => { if (isGoto(from) && url && !isGoto(url)) { o.url = url; delete r.pages[from]; if (X.openPage === from) X.openPage = url; } };
+    try {
+      const p = await getPage(from, r.q.hl);
+      if (isGoto(p.url)) { r.pages[from] = { err: t('Google has not given the address yet', 'Google пока не отдал адрес страницы', 'Google поки не віддав адресу сторінки'), hold: true }; return; }
+      settle(p.url); r.pages[o.url] = p;
+    } catch (e) {
+      if (e.code === 'silent' || e.code === 'gone') X.helper = false;
+      settle(e.url); r.pages[o.url] = { err: why(e) };
+    }
+  }
+  async function loadPages(r, rows, alive) {
+    const direct = rows.filter(o => !isGoto(o.url)), chains = [...new Set(rows.map(o => o.from))].map(f => rows.filter(o => isGoto(o.url) && o.from === f));
+    const step = async o => { if (alive()) { await loadRow(r, o); if (alive()) redraw(); } };
+    const chain = async list => {
+      // The user's own page goes first: the comparison needs it.
+      list = [...list].sort((a, b) => isOwn(r, b) - isOwn(r, a));
+      for (let round = 0; list.length && round < 3 && alive(); round++) {
+        if (round) await sleep(GOTO_WAIT);
+        for (const [i, o] of list.entries()) {
+          if (i) await sleep(GOTO_PAUSE);
+          if (!alive()) return;
+          await step(o);
+          if (r.pages[o.url]?.hold) break;
+        }
+        list = list.filter(o => isGoto(o.url) && (!r.pages[o.url] || r.pages[o.url].hold));
+      }
+    };
+    await Promise.all([pool(direct, 4, step), ...chains.map(chain)]);
   }
 
   async function start() {
@@ -89,34 +120,39 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
     if (!ready()) { X.setup = true; return render(); }
     const run = ++X.run, alive = () => X.run === run, opt = { gl: X.gl.toLowerCase(), hl: X.hl, device: X.device, ai: X.ai }, depth = X.depth, st = site(), k = X.recId, src = demo() ? demoSrc() : null;
     Object.assign(X, { busy: true, err: '', setup: false, done: 0, total: qs.length });
-    for (const q of qs) {
-      if (!alive()) return;
-      X.note = q; if (isOpen()) render();
+    let halt = false, shown = false;
+    render();
+    // Opening goto links takes most of the time, and its limit is per search, so three searches go side by side.
+    await pool(qs, 3, async q => {
+      if (!alive() || halt) return;
       const query = { q, ...opt };
       let serp;
       try {
-        serp = await runSearch(async from => { const one = () => src ? src.search(query, from, st) : searchPage(key(), zone(), query, from); try { return await one(); } catch (e) { if (e.code !== 'timeout') throw e; return one(); } }, depth, spend);
+        serp = await runSearch(async (from, web) => { const one = () => src ? src.search(query, from, st) : searchPage(key(), zone(), query, from, web); try { return await one(); } catch (e) { if (e.code !== 'timeout') throw e; return one(); } }, depth, spend);
       } catch (e) {
         if (!alive()) return;
-        X.err = `${q}: ${errText(e)}`;
+        X.done++;
+        if (!halt) X.err = `${q}: ${errText(e)}`;
         if (['key', 'silent', 'gone'].includes(e.code)) { X.setup = true; if (e.code !== 'key') X.helper = false; }
-        if (['key', 'quota', 'silent', 'gone'].includes(e.code)) break;
-        X.done++; continue;
+        if (['key', 'quota', 'silent', 'gone'].includes(e.code)) halt = true;
+        return;
       }
       if (!alive()) return;
       const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), q: query, depth, site: st, serp, pages: {}, mineUrl: '', mine: null };
-      X.cur = r; X.openPage = ''; X.draftMine = null;
+      if (!shown) { shown = true; X.cur = r; X.openPage = ''; X.draftMine = null; }
+      X.live.set(r.id, r);
       // The same search done again replaces the old one.
       const old = X.rec.filter(x => JSON.stringify(x.q) === JSON.stringify(query)), rest = X.rec.filter(x => !old.includes(x));
       X.rec = [meta(r), ...rest].slice(0, KEEP);
       [...old, ...rest.slice(KEEP - 1)].forEach(x => idbDel('series', k + '|' + x.id));
       saveList(); saveRun(r, k);
       if (isOpen()) render();
-      await loadPages(r, serp.organic.map(o => o.url), alive);
-      saveRun(r, k);
-      X.done++;
-    }
-    if (alive()) { X.busy = false; X.note = ''; if (isOpen()) render(); }
+      await loadPages(r, serp.organic, alive);
+      if (X.rec?.some(x => x.id === r.id)) saveRun(r, k);
+      X.live.delete(r.id);
+      if (alive()) X.done++;
+    }, () => { if (alive()) redraw(); });
+    if (alive()) { X.busy = false; if (isOpen()) render(); }
   }
   function errText(e) {
     if (e.code === 'key') return t('Bright Data did not accept the key or the zone name', 'Bright Data не принял ключ или имя зоны', 'Bright Data не прийняв ключ або назву зони') + ` (${e.message})`;
@@ -141,11 +177,12 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
 
   // ---- the user's page among the results, or any address they typed ----
   function mineOf(r) {
-    const o = r.mineUrl ? r.serp.organic.find(x => same(x.url, r.mineUrl)) : r.serp.organic.find(x => isOwn(r, x.url));
+    const o = r.mineUrl ? r.serp.organic.find(x => same(x.url, r.mineUrl)) : r.serp.organic.find(x => isOwn(r, x));
     if (r.mineUrl && !o) return { url: r.mineUrl, page: r.mine, pos: 0 };
     return o ? { url: o.url, page: r.pages[o.url], pos: o.pos } : { url: '', page: null, pos: 0 };
   }
-  function isOwn(r, url) {
+  function isOwn(r, o) {
+    const url = isGoto(o.url) ? `https://${hostOfRow(o)}/` : o.url;
     if (r.site) { const s = r.site.startsWith('sc-domain:') ? r.site.slice(10) : ''; return s ? host(url) === s || host(url).endsWith('.' + s) : host(url) === host(r.site); }
     return !X.sample && !!matchSite(url);
   }
@@ -185,7 +222,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
   }
 
   function form() {
-    const lang = getLang(), cs = ALL_COUNTRIES.map(c => [alpha2(c), countryName(c, lang)]).sort((a, b) => a[1].localeCompare(b[1], lang)), n = queries().length, cost = n * X.depth / 10;
+    const lang = getLang(), cs = ALL_COUNTRIES.map(c => [alpha2(c), countryName(c, lang)]).sort((a, b) => a[1].localeCompare(b[1], lang)), n = queries().length, cost = n * perQuery();
     const opt = (v, l, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(l)}</option>`;
     return `<form id="seForm" class="panel seform"><label class="f seq">${t('Queries, one per line', 'Запросы, по одному в строке', 'Запити, по одному в рядку')}<textarea id="seText" data-i="seText" rows="5" spellcheck="false" placeholder="${t('dental implants cost', 'имплантация зубов цена', 'імплантація зубів ціна')}">${esc(X.text)}</textarea></label>
       <div class="seopts"><label class="f">${t('Country', 'Страна', 'Країна')}<select id="seGl" data-c="seGl">${cs.map(([v, l]) => opt(v, l, v === X.gl)).join('')}</select></label>
@@ -198,17 +235,18 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
         <label class="check"><input type="checkbox" data-c="seAi" ${X.ai ? 'checked' : ''}> ${t('Ask for the AI overview (slower)', 'Запрашивать AI-обзор (медленнее)', 'Запитувати AI-огляд (повільніше)')}</label>
         <span class="muted" id="seCost">${costText(cost)}</span></div></form>`;
   }
+  const perQuery = () => X.depth / 10 + 1;
   const costText = n => demo() ? t('Sample data, no requests are spent', 'Демо-данные, запросы не тратятся', 'Демо-дані, запити не витрачаються')
     : `${n ? t(`Requests: ${n}. `, `Запросов: ${n}. `, `Запитів: ${n}. `) : ''}${t(`Used from this browser this month: ${fmt.int(used())} of ${fmt.int(FREE)}`, `Потрачено из этого браузера за месяц: ${fmt.int(used())} из ${fmt.int(FREE)}`, `Витрачено з цього браузера за місяць: ${fmt.int(used())} з ${fmt.int(FREE)}`)}`;
 
   const where = q => `${countryName(ALL_COUNTRIES.find(c => alpha2(c) === q.gl.toUpperCase()), getLang())}, ${langName(q.hl)}, ${q.device === 'mobile' ? t('phone', 'телефон', 'телефон') : t('desktop', 'компьютер', 'комп’ютер')}`;
   const day = at => new Date(at).toLocaleString(getLang() === 'en' ? 'en-GB' : getLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const state = p => !p ? `<span class="muted">${X.busy ? t('Loading…', 'Загружаю…', 'Завантажую…') : '—'}</span>` : p.err ? `<span class="d down" title="${esc(p.err)}">${t('Closed', 'Не открылась', 'Не відкрилася')}</span>` : p.js ? `<span class="vd ni" title="${t('Scripts draw this page, so its HTML has almost no text', 'Страницу рисуют скрипты, в её HTML почти нет текста', 'Сторінку малюють скрипти, у її HTML майже немає тексту')}">${t('Scripts', 'Скрипты', 'Скрипти')}</span>` : '';
+  const state = p => !p ? `<span class="muted">${X.busy ? t('Loading…', 'Загружаю…', 'Завантажую…') : '—'}</span>` : p.hold ? `<span class="muted">${t('No address yet', 'Нет адреса', 'Немає адреси')}</span>` : p.err ? `<span class="d down" title="${esc(p.err)}">${t('Closed', 'Не открылась', 'Не відкрилася')}</span>` : p.js ? `<span class="vd ni" title="${t('Scripts draw this page, so its HTML has almost no text', 'Страницу рисуют скрипты, в её HTML почти нет текста', 'Сторінку малюють скрипти, у її HTML майже немає тексту')}">${t('Scripts', 'Скрипты', 'Скрипти')}</span>` : '';
   // One table row per result; cells(p) gives the columns of a page that was read.
   function table(r, heads, cells) {
     return `<div class="panel scroll" style="padding:4px 8px"><table class="t"><thead><tr><th>#</th><th style="text-align:left">${t('Page', 'Страница', 'Сторінка')}</th>${heads.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${r.serp.organic.map(o => {
       const p = r.pages[o.url], on = X.openPage === o.url, own = same(mineOf(r).url, o.url);
-      return `<tr class="spr${own ? ' seown' : ''}" data-a="sePage" data-u="${esc(o.url)}"><td>${o.pos}</td><td class="k" style="text-align:left"><b>${esc(host(o.url))}</b>${own ? ` <span class="nb">${t('my page', 'моя страница', 'моя сторінка')}</span>` : ''}<br>${A(o.url, esc(path(o.url)), ' class="muted"')}</td>
+      return `<tr class="spr${own ? ' seown' : ''}" data-a="sePage" data-u="${esc(o.url)}"><td>${o.pos}</td><td class="k" style="text-align:left"><b>${esc(hostOfRow(o))}</b>${own ? ` <span class="nb">${t('my page', 'моя страница', 'моя сторінка')}</span>` : ''}<br>${A(o.url, esc(pathOfRow(o)) || '↗', ' class="muted"')}</td>
         ${p && !p.err ? cells(p, o) : `<td colspan="${heads.length}" class="muted">${state(p)}${p?.err ? ` ${esc(p.err)}` : ''}</td>`}</tr>${on && p && !p.err ? `<tr class="sub"><td></td><td colspan="${heads.length + 1}" class="lab" style="padding-left:10px">${details(p)}</td></tr>` : ''}`; }).join('')}</tbody></table></div>
       <p class="foot">${t('Click a row to see the headings and all tags of the page.', 'Нажмите на строку, чтобы увидеть заголовки и все теги страницы.', 'Натисніть на рядок, щоб побачити заголовки й усі теги сторінки.')}</p>`;
   }
@@ -222,12 +260,12 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
   const TABS = {
     results(r) {
       const s = r.serp, box = (h, inner) => `<div class="panel"><h2>${h}</h2>${inner}</div>`, blocks = [];
-      if (s.ai) blocks.push(box(t('AI overview', 'AI-обзор', 'AI-огляд'), `<p style="white-space:pre-line;margin-top:0">${esc(s.ai.text)}</p>${s.ai.refs.length ? `<p class="muted" style="margin:0 0 4px">${t('Sources', 'Источники', 'Джерела')}</p><ul class="seul">${s.ai.refs.map(x => `<li>${A(x.url, esc(x.title || host(x.url)))} <span class="muted">${esc(host(x.url))}</span></li>`).join('')}</ul>` : ''}`));
-      if (s.paa.length) blocks.push(box(t('People also ask', 'Люди также спрашивают', 'Люди також запитують'), s.paa.map(x => `<details class="seqa"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.url ? ` ${A(x.url, esc(host(x.url)), ' class="muted"')}` : ''}</p></details>`).join('')));
+      if (s.ai) blocks.push(box(t('AI overview', 'AI-обзор', 'AI-огляд'), `<p style="white-space:pre-line;margin-top:0">${esc(s.ai.text)}</p>${s.ai.refs.length ? `<p class="muted" style="margin:0 0 4px">${t('Sources', 'Источники', 'Джерела')}</p><ul class="seul">${s.ai.refs.map(x => `<li>${A(x.url, esc(x.title || host(x.url)))} <span class="muted">${esc(isGoto(x.url) ? x.shown : host(x.url))}</span></li>`).join('')}</ul>` : ''}`));
+      if (s.paa.length) blocks.push(box(t('People also ask', 'Люди также спрашивают', 'Люди також запитують'), s.paa.map(x => `<details class="seqa"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.url ? ` ${A(x.url, esc(x.shown || host(x.url)), ' class="muted"')}` : ''}</p></details>`).join('')));
       if (s.related.length) blocks.push(box(t('Related searches', 'Похожие запросы', 'Схожі запити'), `<div class="chips" style="margin:0">${s.related.map(x => `<button class="chip" data-a="seAdd" data-q="${esc(x)}" title="${t('Add to the queries', 'Добавить к запросам', 'Додати до запитів')}">+ ${esc(x)}</button>`).join('')}</div>`));
       if (s.local.length) blocks.push(box(t('Map results', 'Карты', 'Карти'), `<ul class="seul">${s.local.map(x => `<li>${esc(x.name)} <span class="muted">${x.rating ? `★ ${esc(x.rating)}` : ''}${x.reviews != null ? ` (${esc(x.reviews)})` : ''}</span></li>`).join('')}</ul>`));
       if (s.ads.length || s.videos.length) blocks.push(box(t('Ads and videos', 'Реклама и видео', 'Реклама та відео'), `<ul class="seul">${s.ads.map(x => `<li><span class="vd">${t('Ad', 'Реклама', 'Реклама')}</span> ${x.url ? A(x.url, esc(x.title)) : esc(x.title)}</li>`).join('')}${s.videos.map(x => `<li><span class="vd">${t('Video', 'Видео', 'Відео')}</span> ${A(x.url, esc(x.title || host(x.url)))}</li>`).join('')}</ul>`));
-      return `<div class="panel">${s.organic.map(o => `<div class="seres${same(mineOf(r).url, o.url) ? ' seown' : ''}"><b>${o.pos}</b><div>${A(o.url, esc(o.title || o.url), ' class="set"')}<div class="muted seu">${esc(host(o.url) + path(o.url))}</div><p>${esc(o.desc)}</p></div><span>${state(r.pages[o.url])}</span></div>`).join('') || `<p class="muted">${t('Google returned no ordinary results.', 'Обычных результатов в выдаче нет.', 'Звичайних результатів у видачі немає.')}</p>`}</div>${blocks.length ? `<div class="two">${blocks.join('')}</div>` : ''}`;
+      return `<div class="panel">${s.organic.map(o => `<div class="seres${same(mineOf(r).url, o.url) ? ' seown' : ''}"><b>${o.pos}</b><div>${A(o.url, esc(o.title || o.url), ' class="set"')}<div class="muted seu">${esc(isGoto(o.url) ? o.shown || 'google.com' : host(o.url) + path(o.url))}</div><p>${esc(o.desc)}</p></div><span>${state(r.pages[o.url])}</span></div>`).join('') || `<p class="muted">${t('Google returned no ordinary results.', 'Обычных результатов в выдаче нет.', 'Звичайних результатів у видачі немає.')}</p>`}</div>${blocks.length ? `<div class="two">${blocks.join('')}</div>` : ''}`;
     },
     meta: r => table(r, ['Title', 'Description', 'Canonical', 'Robots', t('Language', 'Язык', 'Мова'), 'Hreflang', 'Open Graph'], p => {
       const long = (s, max) => s ? `<td class="k sel">${esc(s)} <span class="${s.length > max ? 'd down' : 'muted'}">${s.length}</span></td>` : `<td><span class="d down">${No()}</span></td>`;
@@ -238,7 +276,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
     compare(r) {
       const { mine, C } = comparison(r), has = !!mine.page && !mine.page.err, B = BLOCK(), N = NUM(), n0 = v => v == null ? '—' : fmt.int(v);
       const tick = v => v == null ? '—' : v ? `<span class="d up">${Yes()}</span>` : `<span class="d down">${No()}</span>`, bar = n => `<span class="track mini"><i style="left:0;width:${n / C.N * 100}%;background:var(--clicks)"></i></span> ${n} / ${C.N}`;
-      const my = has ? `<th>${t('Mine', 'У меня', 'У мене')}</th>` : '', head = `<form id="seMineForm" class="toolbar"><input type="text" id="seMine" data-i="seMine" class="search" value="${esc(X.draftMine ?? mine.url)}" placeholder="https://…" aria-label="${t('Address of my page', 'Адрес моей страницы', 'Адреса моєї сторінки')}"><button class="ghost" ${X.mineBusy ? 'disabled' : ''}>${X.mineBusy ? t('Loading…', 'Загружаю…', 'Завантажую…') : t('Compare my page', 'Сравнить мою страницу', 'Порівняти мою сторінку')}</button></form>
+      const my = has ? `<th>${t('Mine', 'У меня', 'У мене')}</th>` : '', head = `<form id="seMineForm" class="toolbar"><input type="text" id="seMine" data-i="seMine" class="search" value="${esc(X.draftMine ?? (isGoto(mine.url) ? '' : mine.url))}" placeholder="https://…" aria-label="${t('Address of my page', 'Адрес моей страницы', 'Адреса моєї сторінки')}"><button class="ghost" ${X.mineBusy ? 'disabled' : ''}>${X.mineBusy ? t('Loading…', 'Загружаю…', 'Завантажую…') : t('Compare my page', 'Сравнить мою страницу', 'Порівняти мою сторінку')}</button></form>
         ${mine.url ? `<p class="hint">${mine.page?.err ? `<span class="d down">${t('Your page did not open:', 'Ваша страница не открылась:', 'Ваша сторінка не відкрилася:')} ${esc(mine.page.err)}</span>` : mine.page?.js ? t('Scripts draw your page, so its numbers are too low.', 'Вашу страницу рисуют скрипты, поэтому её цифры занижены.', 'Вашу сторінку малюють скрипти, тому її цифри занижені.') : mine.pos ? t(`Your page is number ${mine.pos} in these results.`, `Ваша страница на ${mine.pos} месте в этой выдаче.`, `Ваша сторінка на ${mine.pos} місці в цій видачі.`) : t('Your page is not in these results.', 'Вашей страницы в этой выдаче нет.', 'Вашої сторінки в цій видачі немає.')}</p>` : `<p class="hint">${t('Your site is not in these results. Paste the address of your page to compare it.', 'Вашего сайта в этой выдаче нет. Вставьте адрес своей страницы, чтобы сравнить.', 'Вашого сайту в цій видачі немає. Вставте адресу своєї сторінки, щоб порівняти.')}</p>`}`;
       if (C.N < 2) return head + `<div class="panel empty">${X.busy ? t('Pages are loading…', 'Страницы загружаются…', 'Сторінки завантажуються…') : t('Too few pages opened to compare.', 'Открылось слишком мало страниц, сравнивать не с чем.', 'Відкрилося замало сторінок, порівнювати немає з чим.')}</div>`;
       const miss = C.topics.filter(x => x.mine === false).length;
@@ -271,7 +309,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
     sec(t('Blocks', 'Блоки', 'Блоки'), Object.entries(C.blocks).filter(([k, v]) => v.n >= C.half && k !== 'schema').map(([k, v]) => `- ${B[k]} (${of(v.n)})${mark(v)}`));
     sec(t('Schema.org markup', 'Микроразметка Schema.org', 'Мікророзмітка Schema.org'), C.types.map(x => `- ${md(x.type)} (${of(x.n)})${mark(x)}`));
     sec(t('Related searches', 'Похожие запросы', 'Схожі запити'), s.related.map(x => `- ${md(x)}`));
-    sec(t('Pages in the top', 'Страницы в топе', 'Сторінки в топі'), s.organic.slice(0, 10).map(o => `${o.pos}. ${host(o.url)}${path(o.url)}`));
+    sec(t('Pages in the top', 'Страницы в топе', 'Сторінки в топі'), s.organic.slice(0, 10).map(o => `${o.pos}. ${isGoto(o.url) ? o.shown : host(o.url) + path(o.url)}`));
     return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
   }
 
@@ -295,12 +333,12 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       ${X.sample ? `<div class="panel" style="margin-bottom:16px">${t('This is a sample: the sites, pages and results are made up.', 'Это пример: сайты, страницы и выдача выдуманы.', 'Це приклад: сайти, сторінки й видача вигадані.')}</div>` : ''}
       ${X.err ? `<div class="panel d down" style="margin-bottom:16px;white-space:normal">${esc(X.err)}</div>` : ''}
       ${!demo() && (X.setup || (X.helper !== null && !ready())) ? setupPanel() : ''}${form()}
-      ${X.busy ? `<div class="row" style="margin-top:14px"><span class="muted">${esc(X.note)} · ${t(`${X.done} of ${X.total}`, `${X.done} из ${X.total}`, `${X.done} з ${X.total}`)}</span><button class="ghost sm" data-a="seStop">${t('Stop', 'Остановить', 'Зупинити')}</button></div><div class="pbar" style="margin-top:8px"><i style="width:${(X.done + 0.3) / X.total * 100}%"></i></div>` : ''}
+      ${X.busy ? `<div class="row" style="margin-top:14px"><span class="muted">${t(`Queries done: ${X.done} of ${X.total}. Google gives some addresses slowly, so pages open one by one.`, `Готово запросов: ${X.done} из ${X.total}. Часть адресов Google отдаёт медленно, поэтому страницы открываются по одной.`, `Готово запитів: ${X.done} з ${X.total}. Частину адрес Google віддає повільно, тому сторінки відкриваються по одній.`)}</span><button class="ghost sm" data-a="seStop">${t('Stop', 'Остановить', 'Зупинити')}</button></div><div class="pbar" style="margin-top:8px"><i style="width:${(X.done + 0.3) / X.total * 100}%"></i></div>` : ''}
       ${X.rec?.length > 1 ? `<div class="chips" style="margin:16px 0 0">${X.rec.slice(0, X.all ? KEEP : 12).map(x => `<button class="chip ${r?.id === x.id ? 'on' : ''}" data-a="seOpen" data-id="${x.id}" title="${esc(where(x.q))}, ${day(x.at)}">${esc(x.q.q)}<span>${esc(x.q.gl.toUpperCase())}</span></button>`).join('')}${X.rec.length > 12 && !X.all ? `<button class="chip" data-a="seAll">+${X.rec.length - 12}</button>` : ''}</div>` : ''}
       ${r ? runView(r) : ''}</div>`;
   }
 
-  const stop = () => { X.run++; X.busy = false; X.note = ''; };
+  const stop = () => { X.run++; X.busy = false; };
   const clear = () => { stop(); Object.assign(X, { rec: null, recId: '', cur: null, loading: false, err: '', openPage: '', draftMine: null, mineBusy: false, all: false }); };
   return {
     view,
@@ -320,11 +358,11 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       seStop: () => { const r = X.cur; stop(); if (r) saveRun(r); render(); },
       seRetry: async () => {
         const r = X.cur, k = X.recId, run = ++X.run, alive = () => X.run === run;
-        Object.assign(X, { busy: true, note: r.q.q, done: 0, total: 1 });
-        const todo = r.serp.organic.map(o => o.url).filter(u => !r.pages[u] || r.pages[u].err);
-        todo.forEach(u => delete r.pages[u]); render();
+        Object.assign(X, { busy: true, done: 0, total: 1 });
+        const todo = r.serp.organic.filter(o => !r.pages[o.url] || r.pages[o.url].err);
+        todo.forEach(o => delete r.pages[o.url]); render();
         await loadPages(r, todo, alive); saveRun(r, k);
-        if (alive()) { X.busy = false; X.note = ''; if (isOpen()) render(); }
+        if (alive()) { X.busy = false; if (isOpen()) render(); }
       },
       seDel: () => { const r = X.cur; stop(); X.rec = X.rec.filter(x => x.id !== r.id); idbDel('series', X.recId + '|' + r.id); saveList(); X.cur = null; if (X.rec.length) open(X.rec[0].id); else render(); },
       seConsole: fromConsole,
@@ -334,7 +372,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       seSave: () => download(`${t('brief', 'tz', 'tz')}-${X.cur.q.q.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 60)}.md`, brief(X.cur), 'text/markdown;charset=utf-8'),
     },
     inp: {
-      seText: el => { X.text = el.value; const c = document.getElementById('seCost'); if (c) c.textContent = costText(queries().length * X.depth / 10); },
+      seText: el => { X.text = el.value; const c = document.getElementById('seCost'); if (c) c.textContent = costText(queries().length * perQuery()); },
       seKey: el => { X.draftKey = el.value; }, seZone: el => { X.draftZone = el.value; }, seMine: el => { X.draftMine = el.value; },
     },
     chg: {
@@ -349,7 +387,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       return r.serp.organic.map(o => {
         const p = r.pages[o.url], ok = p && !p.err, h = n => ok ? p.heads.filter(x => x[0] === n).length : '';
         const v = f => ok ? f(p) : '';
-        return { query: r.q.q, country: r.q.gl, language: r.q.hl, device: r.q.device, position: o.pos, url: o.url, serp_title: o.title, serp_description: o.desc, page_status: ok ? p.status : p?.err || '', title: v(p => p.title), description: v(p => p.desc), canonical: v(p => p.canonical), robots: v(p => p.robots), lang: v(p => p.lang), hreflang: v(p => p.hreflang.join(' ')), og_title: v(p => p.og.title), og_description: v(p => p.og.desc), og_image: v(p => p.og.image),
+        return { query: r.q.q, country: r.q.gl, language: r.q.hl, device: r.q.device, position: o.pos, url: o.url, serp_title: o.title, serp_description: o.desc, site: hostOfRow(o), page_status: ok ? p.status : p?.err || '', title: v(p => p.title), description: v(p => p.desc), canonical: v(p => p.canonical), robots: v(p => p.robots), lang: v(p => p.lang), hreflang: v(p => p.hreflang.join(' ')), og_title: v(p => p.og.title), og_description: v(p => p.og.desc), og_image: v(p => p.og.image),
           words: v(p => p.words), h1: v(p => p.heads.filter(x => x[0] === 1).map(x => x[1]).join(' | ')), h2_count: h(2), h3_count: h(3), headings: v(p => p.heads.map(x => `H${x[0]}: ${x[1]}`).join(' | ').slice(0, 8000)), images: v(p => p.imgs), images_no_alt: v(p => p.noalt), lists: v(p => p.lists), tables: v(p => p.tables), videos: v(p => p.videos), faq: v(p => p.faq ? 'yes' : 'no'), internal_links: v(p => p.inner), external_links: v(p => p.outer), schema: v(p => p.schema.join(', ')), author: v(p => p.author), published: v(p => p.date), updated: v(p => p.mod), drawn_by_scripts: v(p => p.js ? 'yes' : 'no') };
       });
     },
