@@ -43,6 +43,14 @@ export function googleUrl({ q, gl, hl, device, ai }, start = 0, web = false) {
   return { shown, api: `https://www.google.com/search?${p}` };
 }
 export const searchPage = (key, zone, q, start, web) => call('serp', { key, zone, url: googleUrl(q, start, web).api, country: q.gl });
+// Bright Data now and then fails on a request that works a moment later.
+export async function retry(one, pause = 1500) {
+  for (let n = 1; ; n++) {
+    try { return await one(); }
+    catch (e) { if (!['http', 'format', 'net', 'timeout'].includes(e.code) || n >= (e.code === 'timeout' ? 2 : 3)) throw e; }
+    await new Promise(r => setTimeout(r, pause * n));
+  }
+}
 export const fetchPage = (url, lang) => call('page', { url, lang });
 
 const arr = v => Array.isArray(v) ? v : [];
@@ -70,21 +78,22 @@ export function readSerp(j) {
 }
 
 // Collects 10, 20 or 30 results. Every ten cost one request, and the blocks around them one more.
+// Google sometimes gives fewer than ten on a page, so one more page is asked for when the list comes out short.
 // getPage(start, web) asks for one page of results.
 export async function runSearch(getPage, depth, onRequest = () => {}) {
   const one = async (start, web) => { const r = readSerp(await getPage(start, web)); onRequest(); return r; };
-  const blocks = one(0, false).catch(e => ({ ...readSerp({}), cut: e.message }));
+  const blocks = one(0, false).catch(e => ({ ...readSerp({}), noBlocks: e.message }));
   const seen = new Set(), organic = [];
   let cut = '';
-  for (let start = 0; start < depth; start += 10) {
+  for (let start = 0; start <= depth && organic.length < depth; start += 10) {
     let r;
     try { r = await one(start, true); }
     // The first ten are already paid for: keep them if a later page fails.
-    catch (e) { if (!start) { await blocks; throw e; } cut = e.message; break; }
+    catch (e) { if (!start) { await blocks; throw e; } if (start < depth) cut = e.message; break; }
     const fresh = r.organic.filter(x => { const k = isGoto(x.url) ? x.shown + x.title : x.url.split('#')[0]; return !seen.has(k) && seen.add(k); });
     organic.push(...fresh.map(x => ({ ...x, from: start })));
     if (!fresh.length) break;
   }
   const b = await blocks;
-  return { ...b, cut: cut || b.cut, organic: organic.slice(0, depth).map((x, i) => ({ ...x, pos: i + 1 })) };
+  return { ...b, cut, organic: organic.slice(0, depth).map((x, i) => ({ ...x, pos: i + 1 })) };
 }

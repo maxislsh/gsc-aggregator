@@ -1,14 +1,14 @@
 // The SERP page: Google results for any query, country and language, the pages behind them taken apart,
 // a comparison with the user's page and a brief for the writer. app.js passes in what is shared.
-import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301402';
-import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301402';
-import { t, getLang } from './i18n.js?v=202612301402';
-import { AuthError } from './gsc.js?v=202612301402';
-import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301402';
-import { helper, ping, searchPage, fetchPage, runSearch, googleUrl, isGoto } from './serp.js?v=202612301402';
-import { parsePage, compare } from './pageparse.js?v=202612301402';
-import { demoSerp } from './serpdemo.js?v=202612301402';
-import { demoProvider } from './demo.js?v=202612301402';
+import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301409';
+import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301409';
+import { t, getLang } from './i18n.js?v=202612301409';
+import { AuthError } from './gsc.js?v=202612301409';
+import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301409';
+import { helper, ping, searchPage, fetchPage, runSearch, retry, googleUrl, isGoto } from './serp.js?v=202612301409';
+import { parsePage, compare } from './pageparse.js?v=202612301409';
+import { demoSerp } from './serpdemo.js?v=202612301409';
+import { demoProvider } from './demo.js?v=202612301409';
 
 const KEEP = 60, MAX_Q = 50, FREE = 5000;
 const LANGS = ['en', 'uk', 'ru', 'pl', 'de', 'fr', 'it', 'es', 'pt', 'pt-BR', 'nl', 'cs', 'sk', 'ro', 'hu', 'bg', 'el', 'tr', 'ar', 'iw', 'hi', 'id', 'vi', 'th', 'ja', 'ko', 'zh-CN', 'zh-TW', 'sv', 'da', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl', 'ka', 'hy', 'az', 'kk'];
@@ -128,7 +128,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       const query = { q, ...opt };
       let serp;
       try {
-        serp = await runSearch(async (from, web) => { const one = () => src ? src.search(query, from, st) : searchPage(key(), zone(), query, from, web); try { return await one(); } catch (e) { if (e.code !== 'timeout') throw e; return one(); } }, depth, spend);
+        serp = await runSearch((from, web) => src ? src.search(query, from, st) : retry(() => searchPage(key(), zone(), query, from, web)), depth, spend);
       } catch (e) {
         if (!alive()) return;
         X.done++;
@@ -316,7 +316,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
   function runView(r) {
     const tabs = [['results', t('Results', 'Выдача', 'Видача')], ['meta', t('Meta tags', 'Мета-теги', 'Мета-теги')], ['structure', t('Structure', 'Структура', 'Структура')], ['compare', t('Comparison', 'Сравнение', 'Порівняння')], ['brief', t('Brief', 'ТЗ', 'ТЗ')]];
     const urls = r.serp.organic.map(o => o.url), read = urls.filter(u => r.pages[u] && !r.pages[u].err).length, bad = urls.filter(u => !r.pages[u] || r.pages[u].err).length;
-    return `<div class="head" style="margin:22px 0 12px"><div><h2 class="seq1">${esc(r.q.q)}</h2><p class="sub">${esc(where(r.q))} · ${day(r.at)} · ${t(`pages read: ${read} of ${urls.length}`, `страниц разобрано: ${read} из ${urls.length}`, `сторінок розібрано: ${read} з ${urls.length}`)}${demo() ? '' : ` · ${A(googleUrl(r.q).shown, 'Google ↗')}`}</p>${r.serp.cut ? `<p class="d down" style="white-space:normal">${t('Only a part of the results came:', 'Пришла только часть выдачи:', 'Надійшла лише частина видачі:')} ${esc(r.serp.cut)}</p>` : ''}</div>
+    return `<div class="head" style="margin:22px 0 12px"><div><h2 class="seq1">${esc(r.q.q)}</h2><p class="sub">${esc(where(r.q))} · ${day(r.at)} · ${t(`pages read: ${read} of ${urls.length}`, `страниц разобрано: ${read} из ${urls.length}`, `сторінок розібрано: ${read} з ${urls.length}`)}${demo() ? '' : ` · ${A(googleUrl(r.q).shown, 'Google ↗')}`}</p>${r.serp.cut ? `<p class="d down" style="white-space:normal">${t('Only a part of the results came:', 'Пришла только часть выдачи:', 'Надійшла лише частина видачі:')} ${esc(r.serp.cut)}</p>` : ''}${r.serp.noBlocks ? `<p class="muted" style="white-space:normal">${t('The list of sites is complete, but questions, related searches and other blocks did not load. Run the search again to get them.', 'Список сайтов полный, но вопросы, похожие запросы и другие блоки не загрузились. Чтобы получить их, соберите выдачу ещё раз.', 'Список сайтів повний, але запитання, схожі запити та інші блоки не завантажилися. Щоб отримати їх, зберіть видачу ще раз.')}</p>` : ''}</div>
       <div class="row">${bad && !X.busy ? `<button class="ghost" data-a="seRetry">${t('Open the rest again', 'Открыть остальные ещё раз', 'Відкрити решту ще раз')} (${bad})</button>` : ''}${expBtns('serp')}<button class="ghost" data-a="seDel">${t('Delete', 'Удалить', 'Видалити')}</button></div></div>
       <div class="toolbar"><div class="seg ins">${tabs.map(([k, l]) => `<button class="${X.tab === k ? 'on' : ''}" data-a="seTab" data-v="${k}">${l}</button>`).join('')}</div></div>${TABS[X.tab](r)}`;
   }
