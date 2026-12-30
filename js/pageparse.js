@@ -1,6 +1,6 @@
 // What a web page is made of, read from its HTML, and how one page compares with the pages that rank.
 // No interface here. DOMParser never runs scripts or loads images, so foreign HTML is safe to parse.
-import { split, isWord, norm, sameWord, topicWords } from './gaps.js?v=202612301402';
+import { split, isWord, norm, sameWord, topicWords } from './gaps.js?v=202612301409';
 
 const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
 const MAX_TERMS = 400;
