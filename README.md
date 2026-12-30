@@ -68,12 +68,12 @@ Chrome UX Report allows 150 requests a minute, so 30 sites with 10 pages each ta
 
 ## SERP page: Bright Data key and Chrome extension (one-time)
 
-1. Sign up at [brightdata.com](https://brightdata.com/cp/start), create a **SERP API** zone and copy its name and your API key to the **SERP** page. As of December 2026 Bright Data [advertises](https://brightdata.com/blog/web-data/best-free-serp-apis) 5,000 free requests a month without a card. Every 10 results cost one request.
+1. Sign up at [brightdata.com](https://brightdata.com/cp/start), create a **SERP API** zone and copy its name and your API key to the **SERP** page. As of December 2026 Bright Data [advertises](https://brightdata.com/blog/web-data/best-free-serp-apis) 5,000 free requests a month without a card. Every 10 results cost one request, plus one per query for the blocks around them.
 2. Download `serpdeck-extension.zip` from the SERP page, unpack it, open `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the folder. Reload SERPdeck.
 
 The extension (`extension/`) exists because a web page may not download other sites. It answers only the SERPdeck addresses listed in `extension/manifest.json`; add your own address there if you host a copy. After changing it, raise its version and run `extension/build.sh`. Pages are parsed in SERPdeck itself (`js/pageparse.js`), so parser changes need no new extension.
 
-Limits: pages drawn by scripts have almost no text in their HTML and are left out of the comparison; some sites refuse downloads.
+Limits: pages drawn by scripts have almost no text in their HTML and are left out of the comparison; some sites refuse downloads. The list of sites is taken from Google's Web tab (`udm=14`), because Google serves wrong ordinary results to such services; positions there can differ a little from the ordinary page. Links that Google hides behind `google.com/goto` are opened one by one with a pause, so ten pages take up to a minute.
 
 ## Run locally
 

@@ -1,11 +1,11 @@
 // The Speed page: Core Web Vitals for every site and its top pages, with Lighthouse on request.
 // app.js passes in what the view shares with the rest of the app.
-import { esc, fmt, addDays, today, siteLabel, slug, debounce, pool } from './util.js?v=202612301343';
-import { LS, idbGet, idbSet } from './store.js?v=202612301343';
-import { t, getLang } from './i18n.js?v=202612301343';
-import { AuthError } from './gsc.js?v=202612301343';
-import { crux, lighthouse, verdict, rate, KeyError, QuotaError } from './psi.js?v=202612301343';
-import { DEFAULT_PSI_KEY } from './config.js?v=202612301343';
+import { esc, fmt, addDays, today, siteLabel, slug, debounce, pool } from './util.js?v=202612301402';
+import { LS, idbGet, idbSet } from './store.js?v=202612301402';
+import { t, getLang } from './i18n.js?v=202612301402';
+import { AuthError } from './gsc.js?v=202612301402';
+import { crux, lighthouse, verdict, rate, KeyError, QuotaError } from './psi.js?v=202612301402';
+import { DEFAULT_PSI_KEY } from './config.js?v=202612301402';
 
 const DAY = 864e5;
 const ORDER = { poor: 0, ni: 1, good: 2, none: 3, err: 4, wait: 5 };
