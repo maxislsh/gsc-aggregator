@@ -1,14 +1,14 @@
 // The SERP page: Google results for any query, country and language, the pages behind them taken apart,
 // a comparison with the user's page and a brief for the writer. app.js passes in what is shared.
-import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301409';
-import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301409';
-import { t, getLang } from './i18n.js?v=202612301409';
-import { AuthError } from './gsc.js?v=202612301409';
-import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301409';
-import { helper, ping, searchPage, fetchPage, runSearch, retry, googleUrl, isGoto } from './serp.js?v=202612301409';
-import { parsePage, compare } from './pageparse.js?v=202612301409';
-import { demoSerp } from './serpdemo.js?v=202612301409';
-import { demoProvider } from './demo.js?v=202612301409';
+import { esc, fmt, addDays, today, siteLabel, hostOf, debounce, pool, download } from './util.js?v=202612301415';
+import { LS, idbGet, idbSet, idbDel } from './store.js?v=202612301415';
+import { t, getLang } from './i18n.js?v=202612301415';
+import { AuthError } from './gsc.js?v=202612301415';
+import { ALL_COUNTRIES, alpha2, countryName } from './countries.js?v=202612301415';
+import { helper, ping, searchPage, fetchPage, runSearch, retry, googleUrl, isGoto } from './serp.js?v=202612301415';
+import { parsePage, compare } from './pageparse.js?v=202612301415';
+import { demoSerp } from './serpdemo.js?v=202612301415';
+import { demoProvider } from './demo.js?v=202612301415';
 
 const KEEP = 60, MAX_Q = 50, FREE = 5000;
 const LANGS = ['en', 'uk', 'ru', 'pl', 'de', 'fr', 'it', 'es', 'pt', 'pt-BR', 'nl', 'cs', 'sk', 'ro', 'hu', 'bg', 'el', 'tr', 'ar', 'iw', 'hi', 'id', 'vi', 'th', 'ja', 'ko', 'zh-CN', 'zh-TW', 'sv', 'da', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl', 'ka', 'hy', 'az', 'kk'];
@@ -93,9 +93,10 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       settle(e.url); r.pages[o.url] = { err: why(e) };
     }
   }
-  async function loadPages(r, rows, alive) {
+  // Every page is saved as soon as it is read, so closing the tab halfway loses nothing.
+  async function loadPages(r, rows, alive, k) {
     const direct = rows.filter(o => !isGoto(o.url)), chains = [...new Set(rows.map(o => o.from))].map(f => rows.filter(o => isGoto(o.url) && o.from === f));
-    const step = async o => { if (alive()) { await loadRow(r, o); if (alive()) redraw(); } };
+    const step = async o => { if (alive()) { await loadRow(r, o); if (alive()) { saveRun(r, k); redraw(); } } };
     const chain = async list => {
       // The user's own page goes first: the comparison needs it.
       list = [...list].sort((a, b) => isOwn(r, b) - isOwn(r, a));
@@ -147,7 +148,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
       [...old, ...rest.slice(KEEP - 1)].forEach(x => idbDel('series', k + '|' + x.id));
       saveList(); saveRun(r, k);
       if (isOpen()) render();
-      await loadPages(r, serp.organic, alive);
+      await loadPages(r, serp.organic, alive, k);
       if (X.rec?.some(x => x.id === r.id)) saveRun(r, k);
       X.live.delete(r.id);
       if (alive()) X.done++;
@@ -361,7 +362,7 @@ export function serpPage({ S, provider, matchSite, expBtns, render, updateChrome
         Object.assign(X, { busy: true, done: 0, total: 1 });
         const todo = r.serp.organic.filter(o => !r.pages[o.url] || r.pages[o.url].err);
         todo.forEach(o => delete r.pages[o.url]); render();
-        await loadPages(r, todo, alive); saveRun(r, k);
+        await loadPages(r, todo, alive, k); saveRun(r, k);
         if (alive()) { X.busy = false; if (isOpen()) render(); }
       },
       seDel: () => { const r = X.cur; stop(); X.rec = X.rec.filter(x => x.id !== r.id); idbDel('series', X.recId + '|' + r.id); saveList(); X.cur = null; if (X.rec.length) open(X.rec[0].id); else render(); },

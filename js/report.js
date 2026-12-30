@@ -2,11 +2,11 @@
 // "Save as PDF" makes the file, so text stays selectable and links keep working.
 // Search Console numbers come from the app's provider; leads come from Google Analytics 4
 // through Pulsedeck's client and its own Google sign-in (see analytics/js/ga.js).
-import { esc, addDays, iso, parse, siteLabel, slug, range } from './util.js?v=202612301409';
-import { LS } from './store.js?v=202612301409';
-import { t, getLang, LANGS } from './i18n.js?v=202612301409';
-import { AuthError } from './gsc.js?v=202612301409';
-import { UPDATES } from './updates.js?v=202612301409';
+import { esc, addDays, iso, parse, siteLabel, slug, range } from './util.js?v=202612301415';
+import { LS } from './store.js?v=202612301415';
+import { t, getLang, LANGS } from './i18n.js?v=202612301415';
+import { AuthError } from './gsc.js?v=202612301415';
+import { UPDATES } from './updates.js?v=202612301415';
 
 const LOCALE = { en: 'en-GB', ru: 'ru-RU', uk: 'uk-UA' };
 const GOOGLE = [{ field: 'sessionSourceMedium', value: 'google / organic' }];
@@ -88,7 +88,7 @@ export function reportPage({ S, provider, sites, notesFor, brandRe, latest, earl
     return { m, pm, days: days(m), prevDays: pm ? days(pm) : null, cur: sum(days(m)), prev: pm ? sum(days(pm)) : null, queries: join(q, qp), pages: join(pg, pgp), trend, from };
   }
 
-  const gaModule = () => import('../analytics/js/ga.js?v=202612301409');
+  const gaModule = () => import('../analytics/js/ga.js?v=202612301415');
   function mappedProp(u) { try { return JSON.parse(localStorage.getItem('pulsedeck:hostmap') || '{}')[hostKey(u)] || ''; } catch { return ''; } }
   async function loadLeads(P, u, m, pm) {
     let ga, prop = 'demo', props = null;
@@ -366,7 +366,7 @@ export function reportPage({ S, provider, sites, notesFor, brandRe, latest, earl
       rpReset: el => { const text = { ...cfg().text }; delete text[textKey(el.dataset.k)]; setCfg({ text }); draw(); },
       rpGa: async () => {
         try {
-          const [mod, conf] = await Promise.all([gaModule(), import('../analytics/js/config.js?v=202612301409')]);
+          const [mod, conf] = await Promise.all([gaModule(), import('../analytics/js/config.js?v=202612301415')]);
           let id = ''; try { id = JSON.parse(localStorage.getItem('pulsedeck:clientId') || '""'); } catch {}
           await mod.signIn(id || conf.DEFAULT_CLIENT_ID);
           load(true);

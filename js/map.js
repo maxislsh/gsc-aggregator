@@ -1,6 +1,6 @@
 // Choropleth world map for the Countries tab. Loaded only when that tab opens.
-import { PATHS, W, H } from './world.js?v=202612301409';
-import { esc, fmt } from './util.js?v=202612301409';
+import { PATHS, W, H } from './world.js?v=202612301415';
+import { esc, fmt } from './util.js?v=202612301415';
 
 // rows: [{ key: 'usa', c, i, pc }]; opts: { mode: 'clicks' | 'impressions' | 'change', name: code => label, tr }
 export function drawMap(host, rows, opts) {
